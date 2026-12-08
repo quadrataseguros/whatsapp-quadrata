@@ -1,0 +1,32 @@
+// Modelo de dados. Etapa 1: usuários (administradores e atendentes).
+// As demais entidades (conexões, conversas, mensagens, contatos, funil)
+// entram nas próximas etapas, cada uma com sua migração.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  ADMIN
+  AGENT
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role     @default(AGENT)
+  active       Boolean  @default(true)
+  // Incrementado ao trocar senha ou desativar: invalida sessões abertas.
+  tokenVersion Int      @default(0) @map("token_version")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}

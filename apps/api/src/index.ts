@@ -1,0 +1,28 @@
+import "dotenv/config";
+import { buildApp } from "./app.js";
+import { loadEnv } from "./env.js";
+import { createPrisma } from "./lib/prisma.js";
+import { bootstrapAdmin } from "./modules/users/service.js";
+
+const env = loadEnv();
+const prisma = createPrisma(env.DATABASE_URL);
+const app = await buildApp(env, prisma);
+
+const admin = await bootstrapAdmin(prisma, {
+  email: env.ADMIN_EMAIL,
+  password: env.ADMIN_PASSWORD,
+  name: env.ADMIN_NAME,
+});
+if (admin === "created") app.log.info("primeiro administrador criado a partir de ADMIN_EMAIL");
+if (admin === "missing-env") app.log.warn("nenhum usuário no banco: defina ADMIN_EMAIL e ADMIN_PASSWORD");
+
+const shutdown = async (signal: string) => {
+  app.log.info({ signal }, "encerrando");
+  await app.close();
+  await prisma.$disconnect();
+  process.exit(0);
+};
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+
+await app.listen({ port: env.PORT, host: env.HOST });

@@ -1,0 +1,45 @@
+# Infraestrutura no Render (Blueprint).
+# Um único Web Service serve a API (/api) e o painel React no mesmo endereço.
+# Plano pago "starter": fica sempre ligado, o que a conexão do WhatsApp exige.
+services:
+  - type: web
+    name: whatsapp-quadrata
+    runtime: node
+    plan: starter
+    region: virginia
+    branch: main
+    autoDeploy: true
+    buildCommand: npm ci --include=dev && npm run build
+    preDeployCommand: npm run db:deploy
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: TZ
+        value: America/Sao_Paulo
+      - key: WEB_DIST_DIR
+        value: ../web/dist
+      - key: DATABASE_URL
+        fromDatabase:
+          name: whatsapp-quadrata-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      # Primeiro administrador. Preencha no painel do Render na criação.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_NAME
+        value: Administrador
+
+databases:
+  - name: whatsapp-quadrata-db
+    databaseName: whatsapp
+    plan: basic-256mb
+    region: virginia

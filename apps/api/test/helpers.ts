@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { buildApp } from "../src/app.js";
+import { buildApp, type BuildOptions } from "../src/app.js";
 import { loadEnv } from "../src/env.js";
 import { createPrisma, type PrismaClient } from "../src/lib/prisma.js";
 import { hashPassword } from "../src/lib/password.js";
@@ -9,16 +9,16 @@ export interface Ctx {
   prisma: PrismaClient;
 }
 
-export async function setupApp(): Promise<Ctx> {
+export async function setupApp(opts: BuildOptions = {}): Promise<Ctx> {
   const env = loadEnv();
   const prisma = createPrisma(env.DATABASE_URL);
-  const app = await buildApp(env, prisma);
+  const app = await buildApp(env, prisma, opts);
   await app.ready();
   return { app, prisma };
 }
 
 export async function resetDb(prisma: PrismaClient) {
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE "users" RESTART IDENTITY CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE TABLE "users", "connections", "whatsapp_auth" RESTART IDENTITY CASCADE`);
 }
 
 export async function createUser(

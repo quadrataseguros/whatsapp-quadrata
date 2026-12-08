@@ -26,3 +26,6 @@ process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
 
 await app.listen({ port: env.PORT, host: env.HOST });
+
+// Depois do servidor no ar: assume e reabre as conexões de WhatsApp.
+void app.whatsapp.boot();

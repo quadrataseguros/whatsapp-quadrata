@@ -6,6 +6,7 @@ const envSchema = z.object({
   HOST: z.string().default("0.0.0.0"),
   DATABASE_URL: z.string().min(1, "DATABASE_URL é obrigatória"),
   JWT_SECRET: z.string().min(32, "JWT_SECRET precisa ter pelo menos 32 caracteres"),
+  ENCRYPTION_KEY: z.string().min(32, "ENCRYPTION_KEY precisa ter pelo menos 32 caracteres"),
   /** Tentativas de login por minuto, por IP. */
   LOGIN_RATE_LIMIT: z.coerce.number().int().positive().default(10),
   ADMIN_EMAIL: z.string().optional(),

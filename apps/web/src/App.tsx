@@ -5,6 +5,7 @@ import { LoginPage } from "./pages/LoginPage";
 import { InboxPage } from "./pages/InboxPage";
 import { UsersPage } from "./pages/UsersPage";
 import { AccountPage } from "./pages/AccountPage";
+import { ConnectionsPage } from "./pages/ConnectionsPage";
 
 export function App() {
   const { user, loading } = useAuth();
@@ -24,6 +25,7 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<InboxPage />} />
         <Route path="atendentes" element={user.role === "ADMIN" ? <UsersPage /> : <Navigate to="/" replace />} />
+        <Route path="conexoes" element={user.role === "ADMIN" ? <ConnectionsPage /> : <Navigate to="/" replace />} />
         <Route path="minha-conta" element={<AccountPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

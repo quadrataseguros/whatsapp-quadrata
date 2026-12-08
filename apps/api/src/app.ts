@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import pino from "pino";
 import Fastify, { type FastifyInstance } from "fastify";
 import fastifyHelmet from "@fastify/helmet";
 import fastifyRateLimit from "@fastify/rate-limit";
@@ -10,15 +11,25 @@ import { registerAuth } from "./plugins/auth.js";
 import { registerErrorHandler } from "./plugins/errors.js";
 import { authRoutes } from "./modules/auth/routes.js";
 import { userRoutes } from "./modules/users/routes.js";
+import { connectionRoutes } from "./modules/connections/routes.js";
+import { Encryptor } from "./lib/crypto.js";
+import { WhatsAppManager } from "./modules/whatsapp/manager.js";
+import type { ProviderFactory } from "./modules/whatsapp/provider.js";
 
 declare module "fastify" {
   interface FastifyInstance {
     prisma: PrismaClient;
     loginRateLimit: number;
+    whatsapp: WhatsAppManager;
   }
 }
 
-export async function buildApp(env: Env, prisma: PrismaClient): Promise<FastifyInstance> {
+export interface BuildOptions {
+  /** Substitui o Baileys nos testes. */
+  providerFactory?: ProviderFactory;
+}
+
+export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOptions = {}): Promise<FastifyInstance> {
   const app = Fastify({
     trustProxy: true,
     logger:
@@ -33,6 +44,19 @@ export async function buildApp(env: Env, prisma: PrismaClient): Promise<FastifyI
 
   app.decorate("prisma", prisma);
   app.decorate("loginRateLimit", env.LOGIN_RATE_LIMIT);
+
+  const whatsappLogger = env.NODE_ENV === "test" ? pino({ level: "silent" }) : WhatsAppManager.defaultLogger();
+  const whatsapp = new WhatsAppManager(
+    prisma,
+    new Encryptor(env.ENCRYPTION_KEY),
+    whatsappLogger,
+    env.DATABASE_URL,
+    opts.providerFactory,
+  );
+  app.decorate("whatsapp", whatsapp);
+  app.addHook("onClose", async () => {
+    await whatsapp.shutdown();
+  });
   registerErrorHandler(app);
 
   await app.register(fastifyHelmet, {
@@ -57,6 +81,7 @@ export async function buildApp(env: Env, prisma: PrismaClient): Promise<FastifyI
     async (api) => {
       await api.register(authRoutes);
       await api.register(userRoutes);
+      await api.register(connectionRoutes);
     },
     { prefix: "/api" },
   );

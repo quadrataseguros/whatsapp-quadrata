@@ -16,9 +16,14 @@ export function Layout() {
             Conversas
           </NavLink>
           {user?.role === "ADMIN" && (
-            <NavLink to="/atendentes" className={link}>
-              Atendentes
-            </NavLink>
+            <>
+              <NavLink to="/conexoes" className={link}>
+                Conexões
+              </NavLink>
+              <NavLink to="/atendentes" className={link}>
+                Atendentes
+              </NavLink>
+            </>
           )}
           <NavLink to="/minha-conta" className={link}>
             Minha conta

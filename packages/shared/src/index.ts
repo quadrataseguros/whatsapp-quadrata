@@ -70,3 +70,38 @@ export interface ApiError {
   error: string;
   details?: Record<string, string[]>;
 }
+
+// ---------------------------------------------------------------------------
+// Conexões de WhatsApp
+
+export const CONNECTION_STATUSES = ["DISCONNECTED", "CONNECTING", "QR_PENDING", "CONNECTED", "ERROR"] as const;
+export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
+
+export const CONNECTION_STATUS_LABELS: Record<ConnectionStatus, string> = {
+  DISCONNECTED: "Desconectado",
+  CONNECTING: "Conectando…",
+  QR_PENDING: "Aguardando leitura do QR Code",
+  CONNECTED: "Conectado",
+  ERROR: "Erro",
+};
+
+export const createConnectionSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, { message: "Informe um nome para a conexão" })
+    .max(60, { message: "Nome muito longo" }),
+});
+export type CreateConnectionInput = z.input<typeof createConnectionSchema>;
+
+export interface PublicConnection {
+  id: string;
+  name: string;
+  /** E.164 sem "+", preenchido depois de conectar. */
+  phoneNumber: string | null;
+  status: ConnectionStatus;
+  lastError: string | null;
+  connectedAt: string | null;
+  /** Imagem do QR Code (data URL), só quando status = QR_PENDING. */
+  qr: string | null;
+}

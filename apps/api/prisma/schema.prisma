@@ -30,3 +30,43 @@ model User {
 
   @@map("users")
 }
+
+// ---------------------------------------------------------------------------
+// Etapa 2: conexões de WhatsApp por QR Code (aparelho vinculado)
+
+enum ConnectionStatus {
+  DISCONNECTED // sem sessão; precisa ler QR Code
+  CONNECTING // abrindo conexão ou reconectando
+  QR_PENDING // QR Code na tela, aguardando leitura no celular
+  CONNECTED
+  ERROR
+}
+
+model Connection {
+  id          String           @id @default(uuid())
+  name        String
+  /// Número em E.164 sem "+", preenchido quando o celular conecta.
+  phoneNumber String?          @map("phone_number")
+  status      ConnectionStatus @default(DISCONNECTED)
+  lastError   String?          @map("last_error")
+  connectedAt DateTime?        @map("connected_at")
+  createdAt   DateTime         @default(now()) @map("created_at")
+  updatedAt   DateTime         @updatedAt @map("updated_at")
+
+  authEntries WhatsAppAuth[]
+
+  @@map("connections")
+}
+
+/// Credenciais e chaves da sessão do WhatsApp. O valor é sempre criptografado
+/// (AES-256-GCM com ENCRYPTION_KEY) antes de ir para o banco.
+model WhatsAppAuth {
+  connectionId String     @map("connection_id")
+  key          String
+  value        String
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  connection   Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@id([connectionId, key])
+  @@map("whatsapp_auth")
+}

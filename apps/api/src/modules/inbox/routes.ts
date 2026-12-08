@@ -25,7 +25,7 @@ type ConversationRow = {
   unreadCount: number;
   lastMessageAt: Date;
   lastMessagePreview: string | null;
-  contact: { id: string; name: string | null; pushName: string | null; phone: string | null };
+  contact: { id: string; name: string | null; pushName: string | null; phone: string | null; avatarMediaId: string | null };
   connection: { id: string; name: string };
   assignedTo: { id: string; name: string } | null;
 };
@@ -40,6 +40,7 @@ export function toListItem(c: ConversationRow): ConversationListItem {
       phone: c.contact.phone,
       name: c.contact.name,
       pushName: c.contact.pushName,
+      avatarUrl: c.contact.avatarMediaId ? `/api/media/${c.contact.avatarMediaId}` : null,
     },
     connection: c.connection,
     assignedTo: c.assignedTo,
@@ -139,7 +140,10 @@ export async function inboxRoutes(app: FastifyInstance) {
   });
 
   app.get<{ Params: { id: string } }>("/conversations/:id", async (req) => {
-    return { conversation: await loadItem(req.params.id) };
+    const item = await loadItem(req.params.id);
+    // Ao abrir a conversa, busca a foto se estiver desatualizada (em segundo plano).
+    void inbox.refreshAvatar(item.id);
+    return { conversation: item };
   });
 
   app.get<{ Params: { id: string }; Querystring: { before?: string } }>(

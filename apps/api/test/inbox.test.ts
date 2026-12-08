@@ -146,7 +146,9 @@ describe("envio", () => {
     const res = await post(`/conversations/${conv.id}/messages`, { text: "Olá Carlos!" });
     expect(res.statusCode).toBe(201);
     expect(res.json().message).toMatchObject({ status: "SENT", direction: "OUT", author: { name: "Ana" } });
-    expect(phone.sent).toEqual([{ chatJid: "5511999990000@s.whatsapp.net", content: { type: "text", text: "Olá Carlos!" } }]);
+    expect(phone.sent).toEqual([{ chatJid: "5511999990000@s.whatsapp.net", content: { type: "text", text: "*Ana*\nOlá Carlos!" } }]);
+    // No histórico fica só a mensagem; o nome aparece no balão.
+    expect(res.json().message.text).toBe("Olá Carlos!");
     expect((await onlyConversation()).assignedToId).toBe(ana.id);
   });
 
@@ -195,7 +197,12 @@ describe("envio", () => {
     });
     expect(res.statusCode).toBe(201);
     expect(res.json().message).toMatchObject({ type: "DOCUMENT", text: "Sua apólice", status: "SENT" });
-    expect(phone.sent[0]!.content).toMatchObject({ type: "document", fileName: "apolice.pdf", mimeType: "application/pdf" });
+    expect(phone.sent[0]!.content).toMatchObject({
+      type: "document",
+      fileName: "apolice.pdf",
+      mimeType: "application/pdf",
+      caption: "*Ana*\nSua apólice",
+    });
 
     const media = await get(`/media/${res.json().message.media.id}`);
     expect(media.headers["content-type"]).toBe("application/pdf");
@@ -214,6 +221,67 @@ describe("envio", () => {
     await receive(incoming());
     const conv = await onlyConversation();
     expect((await post(`/conversations/${conv.id}/messages`, { text: "   " })).statusCode).toBe(400);
+  });
+});
+
+describe("foto do contato", () => {
+  // Espera a busca de foto que o recebimento dispara em segundo plano.
+  const settle = () => new Promise((r) => setTimeout(r, 150));
+
+  it("busca a foto, guarda e mostra na lista", async () => {
+    phone.picture = { data: Buffer.from([0xff, 0xd8, 0xff, 0x01]), mimeType: "image/jpeg" };
+    await receive(incoming());
+    await settle();
+    const conv = await onlyConversation();
+    await ctx.app.inbox.refreshAvatar(conv.id, { force: true });
+    const item = (await get(`/conversations/${conv.id}`)).json().conversation;
+    expect(item.contact.avatarUrl).toMatch(/^\/api\/media\//);
+    const img = await get(item.contact.avatarUrl.replace("/api", ""));
+    expect(img.headers["content-type"]).toBe("image/jpeg");
+  });
+
+  it("consulta no máximo uma vez por dia", async () => {
+    await receive(incoming());
+    await settle();
+    const conv = await onlyConversation();
+    await ctx.app.inbox.refreshAvatar(conv.id, { force: true });
+    const calls = phone.pictureCalls;
+    await ctx.app.inbox.refreshAvatar(conv.id);
+    await ctx.app.inbox.refreshAvatar(conv.id);
+    expect(phone.pictureCalls).toBe(calls);
+  });
+
+  it("contato que tirou a foto fica sem foto, e a antiga é apagada", async () => {
+    phone.picture = { data: Buffer.from([1, 2, 3]), mimeType: "image/jpeg" };
+    await receive(incoming());
+    await settle();
+    const conv = await onlyConversation();
+    await ctx.app.inbox.refreshAvatar(conv.id, { force: true });
+    phone.picture = null;
+    await ctx.app.inbox.refreshAvatar(conv.id, { force: true });
+    const contact = await ctx.prisma.contact.findUniqueOrThrow({ where: { id: conv.contactId } });
+    expect(contact.avatarMediaId).toBeNull();
+    expect(await ctx.prisma.media.count()).toBe(0);
+  });
+
+  it("número desconectado: não marca como consultado, tenta de novo depois", async () => {
+    await receive(incoming());
+    await settle();
+    const conv = await onlyConversation();
+    await ctx.prisma.contact.update({ where: { id: conv.contactId }, data: { avatarCheckedAt: null } });
+    await phone.emit({ status: "CONNECTING" });
+    await ctx.app.inbox.refreshAvatar(conv.id, { force: true });
+    const contact = await ctx.prisma.contact.findUniqueOrThrow({ where: { id: conv.contactId } });
+    expect(contact.avatarCheckedAt).toBeNull();
+  });
+});
+
+describe("assinatura do atendente", () => {
+  it("nome em negrito na primeira linha, sem caracteres que quebram a formatação", async () => {
+    const { signed } = await import("../src/modules/inbox/service.js");
+    expect(signed("Fabricio", "Olá, em que posso ajudar?")).toBe("*Fabricio*\nOlá, em que posso ajudar?");
+    expect(signed("Fa*bri_cio", "Oi")).toBe("*Fabricio*\nOi");
+    expect(signed("Fabricio")).toBe("*Fabricio*");
   });
 });
 

@@ -9,6 +9,7 @@ import {
 import { api } from "../lib/api";
 import { formatListTime } from "../lib/format";
 import { ConversationView } from "../components/ConversationView";
+import { Avatar } from "../components/Avatar";
 
 type Counts = { mine: number; unassigned: number; all: number };
 
@@ -90,8 +91,10 @@ export function InboxPage() {
             <Link
               key={c.id}
               to={`/conversas/${c.id}`}
-              className={`block border-b border-slate-100 px-4 py-3 hover:bg-slate-50 ${c.id === selectedId ? "bg-emerald-50" : ""}`}
+              className={`flex gap-3 border-b border-slate-100 px-4 py-3 hover:bg-slate-50 ${c.id === selectedId ? "bg-emerald-50" : ""}`}
             >
+              <Avatar name={c.contact.displayName} url={c.contact.avatarUrl} size={44} />
+              <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-2">
                 <span className={`truncate ${c.unreadCount ? "font-semibold" : "font-medium"}`}>{c.contact.displayName}</span>
                 <span className={`shrink-0 text-xs ${c.unreadCount ? "text-emerald-700" : "text-slate-400"}`}>
@@ -108,6 +111,7 @@ export function InboxPage() {
               </div>
               <div className="mt-1 text-xs text-slate-400">
                 {c.assignedTo ? `Com ${c.assignedTo.name}` : "Não atribuída"} · {c.connection.name}
+              </div>
               </div>
             </Link>
           ))}

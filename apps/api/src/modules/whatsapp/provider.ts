@@ -63,6 +63,8 @@ export interface WhatsAppProvider {
   logout(): Promise<void>;
   /** Envia uma mensagem; devolve o id dela no WhatsApp. */
   send(chatJid: string, content: OutgoingContent): Promise<{ externalId: string }>;
+  /** Miniatura da foto de perfil do contato; null se não tiver ou for privada. */
+  getProfilePicture(chatJid: string): Promise<{ data: Buffer; mimeType: string } | null>;
 }
 
 export type ProviderFactory = (connectionId: string, events: ProviderEvents) => WhatsAppProvider;

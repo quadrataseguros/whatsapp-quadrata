@@ -127,7 +127,15 @@ export interface PersonRef {
 export interface ConversationListItem {
   id: string;
   status: "OPEN" | "ARCHIVED";
-  contact: { id: string; displayName: string; phone: string | null; name: string | null; pushName: string | null };
+  contact: {
+    id: string;
+    displayName: string;
+    phone: string | null;
+    name: string | null;
+    pushName: string | null;
+    /** Foto de perfil do WhatsApp, quando o contato permite. */
+    avatarUrl: string | null;
+  };
   connection: { id: string; name: string };
   assignedTo: PersonRef | null;
   unreadCount: number;

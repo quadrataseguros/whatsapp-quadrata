@@ -262,6 +262,19 @@ export class BaileysProvider implements WhatsAppProvider {
     return { externalId: sent.key.id };
   }
 
+  async getProfilePicture(chatJid: string): Promise<{ data: Buffer; mimeType: string } | null> {
+    const sock = this.sock;
+    if (!sock || this.current.status !== "CONNECTED") return null;
+    // "preview" é a miniatura (~96 px), suficiente para o círculo da lista.
+    const url = await sock.profilePictureUrl(chatJid, "preview", 10_000).catch(() => undefined);
+    if (!url) return null;
+    const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) return null;
+    const data = Buffer.from(await res.arrayBuffer());
+    if (data.length === 0 || data.length > 2 * 1024 * 1024) return null;
+    return { data, mimeType: res.headers.get("content-type")?.split(";")[0] || "image/jpeg" };
+  }
+
   async stop(): Promise<void> {
     this.stopping = true;
     clearTimeout(this.reconnectTimer);

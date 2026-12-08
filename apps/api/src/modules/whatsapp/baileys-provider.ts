@@ -6,6 +6,7 @@ import makeWASocket, {
   isJidStatusBroadcast,
   makeCacheableSignalKeyStore,
   normalizeMessageContent,
+  fetchLatestBaileysVersion,
   type WAMessage,
   type WASocket,
 } from "baileys";
@@ -13,6 +14,47 @@ import type { Logger } from "pino";
 import { decideOnClose } from "./close-policy.js";
 import type { PostgresAuthStore } from "./auth-store.js";
 import type { IncomingMessage, ProviderEvents, ProviderState, WhatsAppProvider } from "./provider.js";
+
+type WaVersion = [number, number, number];
+let cachedVersion: { version: WaVersion; at: number } | undefined;
+
+/**
+ * Versão do WhatsApp Web a anunciar. O WhatsApp recusa versões antigas
+ * (erro 405, sem QR Code), então busca a atual e guarda por 6 horas.
+ */
+async function currentWaVersion(logger: Logger): Promise<WaVersion | undefined> {
+  if (cachedVersion && Date.now() - cachedVersion.at < 6 * 60 * 60 * 1000) return cachedVersion.version;
+  try {
+    const version = await fetchWaWebRevision();
+    if (version) {
+      cachedVersion = { version, at: Date.now() };
+      return version;
+    }
+  } catch (err) {
+    logger.warn({ err }, "não foi possível obter a versão atual do WhatsApp Web");
+  }
+  const latest = await fetchLatestBaileysVersion({ signal: AbortSignal.timeout(8000) }).catch(() => undefined);
+  if (latest?.isLatest) {
+    cachedVersion = { version: latest.version as WaVersion, at: Date.now() };
+    return cachedVersion.version;
+  }
+  return undefined; // usa a versão embutida na biblioteca
+}
+
+/** Lê a revisão atual publicada pelo próprio WhatsApp Web. */
+async function fetchWaWebRevision(): Promise<WaVersion | undefined> {
+  const res = await fetch("https://web.whatsapp.com/sw.js", {
+    signal: AbortSignal.timeout(8000),
+    headers: {
+      "sec-fetch-site": "none",
+      "user-agent":
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    },
+  });
+  if (!res.ok) return undefined;
+  const revision = (await res.text()).match(/\\?"client_revision\\?":\s*(\d+)/)?.[1];
+  return revision ? [2, 3000, Number(revision)] : undefined;
+}
 
 export class BaileysProvider implements WhatsAppProvider {
   private sock: WASocket | undefined;
@@ -48,7 +90,10 @@ export class BaileysProvider implements WhatsAppProvider {
     this.setState({ status: "CONNECTING" });
 
     const { state, saveCreds } = await this.store.load();
+    const version = await currentWaVersion(this.logger);
+    this.logger.info({ connectionId: this.connectionId, version }, "abrindo conexão com o WhatsApp");
     const sock = makeWASocket({
+      ...(version ? { version } : {}),
       auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, this.logger) },
       logger: this.logger,
       browser: Browsers.macOS("Quadrata Atendimento"),
@@ -89,7 +134,15 @@ export class BaileysProvider implements WhatsAppProvider {
           qrShown: this.qrShown,
           attempt: this.attempt,
         });
-        this.logger.warn({ connectionId: this.connectionId, statusCode, decision: decision.action }, "conexão fechada");
+        this.logger.warn(
+          {
+            connectionId: this.connectionId,
+            statusCode,
+            reason: lastDisconnect?.error?.message,
+            decision: decision.action,
+          },
+          "conexão fechada",
+        );
 
         if (decision.action === "reconnect") {
           this.setState({ status: "CONNECTING", phoneNumber: this.current.phoneNumber });
@@ -106,7 +159,12 @@ export class BaileysProvider implements WhatsAppProvider {
         const finish = decision.clearSession ? this.store.clear() : Promise.resolve();
         finish
           .catch((err) => this.logger.error({ err, connectionId: this.connectionId }, "falha ao limpar sessão"))
-          .finally(() => this.setState({ status: decision.status, error: decision.error }));
+          .finally(() =>
+            this.setState({
+              status: decision.status,
+              error: statusCode ? `${decision.error} (código ${statusCode})` : decision.error,
+            }),
+          );
       }
     });
 

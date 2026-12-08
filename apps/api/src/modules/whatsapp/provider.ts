@@ -16,19 +16,41 @@ export interface ProviderState {
   error?: string;
 }
 
+export type MessageKind = "text" | "image" | "audio" | "video" | "document" | "sticker" | "other";
+
 export interface IncomingMessage {
   /** Id da mensagem no WhatsApp (chave para deduplicar). */
   externalId: string;
-  /** JID de quem conversa com a empresa (ex.: 5511999999999@s.whatsapp.net). */
-  chatId: string;
+  /** Endereço da conversa para responder (JID). */
+  chatJid: string;
+  /** Telefone do cliente, E.164 sem "+", quando o WhatsApp informa. */
+  phone?: string;
+  /** Nome que o cliente usa no WhatsApp (só em mensagens recebidas). */
+  pushName?: string;
+  /** true = enviada pela empresa (por este sistema ou pelo celular). */
   fromMe: boolean;
   timestamp: Date;
-  type: "text" | "image" | "audio" | "video" | "document" | "sticker" | "other";
+  type: MessageKind;
+  /** Texto ou legenda. */
+  text?: string;
+  media?: {
+    mimeType: string;
+    fileName?: string;
+    /** Baixa o arquivo (links do WhatsApp expiram: baixar logo). */
+    download: () => Promise<Buffer>;
+  };
 }
+
+export type DeliveryStatus = "SENT" | "DELIVERED" | "READ" | "FAILED";
+
+export type OutgoingContent =
+  | { type: "text"; text: string }
+  | { type: "image" | "video" | "audio" | "document"; data: Buffer; mimeType: string; fileName?: string; caption?: string };
 
 export interface ProviderEvents {
   onState: (state: ProviderState) => void | Promise<void>;
   onMessage: (message: IncomingMessage) => void | Promise<void>;
+  onDeliveryStatus: (externalId: string, status: DeliveryStatus) => void | Promise<void>;
 }
 
 export interface WhatsAppProvider {
@@ -39,6 +61,8 @@ export interface WhatsAppProvider {
   stop(): Promise<void>;
   /** Desvincula o aparelho do celular e apaga a sessão. */
   logout(): Promise<void>;
+  /** Envia uma mensagem; devolve o id dela no WhatsApp. */
+  send(chatJid: string, content: OutgoingContent): Promise<{ externalId: string }>;
 }
 
 export type ProviderFactory = (connectionId: string, events: ProviderEvents) => WhatsAppProvider;

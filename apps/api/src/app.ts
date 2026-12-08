@@ -15,12 +15,16 @@ import { connectionRoutes } from "./modules/connections/routes.js";
 import { Encryptor } from "./lib/crypto.js";
 import { WhatsAppManager } from "./modules/whatsapp/manager.js";
 import type { ProviderFactory } from "./modules/whatsapp/provider.js";
+import { InboxService } from "./modules/inbox/service.js";
+import { inboxRoutes } from "./modules/inbox/routes.js";
+import fastifyMultipart from "@fastify/multipart";
 
 declare module "fastify" {
   interface FastifyInstance {
     prisma: PrismaClient;
     loginRateLimit: number;
     whatsapp: WhatsAppManager;
+    inbox: InboxService;
   }
 }
 
@@ -54,6 +58,10 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
     opts.providerFactory,
   );
   app.decorate("whatsapp", whatsapp);
+  const inbox = new InboxService(prisma, whatsapp, whatsappLogger);
+  whatsapp.messageHandler = (connectionId, msg) => inbox.recordIncoming(connectionId, msg);
+  whatsapp.deliveryHandler = (externalId, status) => inbox.updateDelivery(externalId, status);
+  app.decorate("inbox", inbox);
   app.addHook("onClose", async () => {
     await whatsapp.shutdown();
   });
@@ -70,6 +78,7 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
     },
   });
   await app.register(fastifyRateLimit, { global: false });
+  await app.register(fastifyMultipart, { limits: { fileSize: 16 * 1024 * 1024, files: 1 } });
   await registerAuth(app, { secret: env.JWT_SECRET, secureCookie: env.NODE_ENV === "production" });
 
   app.get("/health", async () => {
@@ -82,6 +91,7 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
       await api.register(authRoutes);
       await api.register(userRoutes);
       await api.register(connectionRoutes);
+      await api.register(inboxRoutes);
     },
     { prefix: "/api" },
   );

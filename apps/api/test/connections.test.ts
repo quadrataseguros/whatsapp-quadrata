@@ -1,45 +1,8 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import type {
-  ProviderEvents,
-  ProviderFactory,
-  ProviderState,
-  WhatsAppProvider,
-} from "../src/modules/whatsapp/provider.js";
+import { fakeFactory } from "./fake-provider.js";
 import { createUser, login, resetDb, setupApp, type Ctx } from "./helpers.js";
 
-/** Provider de mentira: simula o celular sem rede. */
-class FakeProvider implements WhatsAppProvider {
-  state: ProviderState = { status: "DISCONNECTED" };
-  started = 0;
-  stopped = 0;
-  loggedOut = 0;
-  constructor(
-    readonly connectionId: string,
-    readonly events: ProviderEvents,
-  ) {}
-  async emit(state: ProviderState) {
-    this.state = state;
-    await this.events.onState(state);
-  }
-  async start() {
-    this.started++;
-    await this.emit({ status: "QR_PENDING", qr: "2@codigo-de-teste" });
-  }
-  async stop() {
-    this.stopped++;
-  }
-  async logout() {
-    this.loggedOut++;
-    await this.emit({ status: "DISCONNECTED" });
-  }
-}
-
-const fakes = new Map<string, FakeProvider>();
-const factory: ProviderFactory = (id, events) => {
-  const p = new FakeProvider(id, events);
-  fakes.set(id, p);
-  return p;
-};
+const { fakes, factory } = fakeFactory();
 
 let ctx: Ctx;
 let admin: string;

@@ -144,7 +144,9 @@ describe("mensagens recebidas", () => {
   it("converte texto", () => {
     expect(toIncoming(base({}))).toMatchObject({
       externalId: "ABC123",
-      chatId: "5511999990000@s.whatsapp.net",
+      chatJid: "5511999990000@s.whatsapp.net",
+      phone: "5511999990000",
+      text: "Olá",
       fromMe: false,
       type: "text",
       timestamp: new Date(1765000000 * 1000),

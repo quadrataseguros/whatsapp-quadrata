@@ -9,7 +9,7 @@ Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 |---|---|---|
 | 1. Base e atendentes | Monorepo, banco, login, perfis, cadastro de atendentes, deploy no Render | ✅ pronta |
 | 2. Conexão por QR Code | Conectar o número, status, reconexão, sessão salva no banco | ✅ pronta |
-| 3. Inbox compartilhada | Receber e enviar mensagens, atribuir e transferir conversas | a fazer |
+| 3. Inbox compartilhada | Receber e enviar mensagens, atribuir e transferir conversas | ✅ pronta |
 | 4. Completar o MVP | Contatos, tags, funil Kanban, notificações, histórico | a fazer |
 
 ### O que a etapa 1 entrega
@@ -37,6 +37,24 @@ Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 5. Faça um novo deploy (ou reinicie o serviço no Render): a conexão volta sozinha, sem QR Code.
 
 Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senão o WhatsApp desvincula os aparelhos.
+
+### O que a etapa 3 entrega
+- Tela **Conversas** para todos os usuários (todos enxergam todas as conversas): filtros **Minhas**, **Não atribuídas**, **Todas** e **Arquivadas**, busca por nome ou número, contador de não lidas. Atualiza sozinha a cada 3 segundos.
+- Toda mensagem recebida é gravada no banco na chegada, sem duplicar (id da mensagem do WhatsApp). Mensagens respondidas pelo próprio celular também entram no histórico.
+- Contatos criados automaticamente com o nome do WhatsApp; a equipe pode renomear.
+- Envio de texto, imagem, áudio, vídeo e documento (até 16 MB), com os tiques de enviada, entregue e lida. Se o número estiver desconectado, a mensagem aparece como "não enviada" com o motivo.
+- **Assumir**, **Transferir** e **Arquivar**; responder uma conversa sem dono faz ela ser sua. Cliente que escreve numa conversa arquivada reabre a conversa.
+- **Notas internas** (amarelas), só para a equipe.
+- Histórico de atribuições, transferências e arquivamentos dentro da conversa.
+- Mídias recebidas são baixadas na chegada e guardadas no banco. Arquivos de tipos perigosos (HTML etc.) são sempre baixados, nunca abertos no navegador.
+- Grupos, status e canais do WhatsApp são ignorados.
+
+#### Como testar a caixa de conversas
+1. Com o número conectado, mande uma mensagem de outro celular para ele. Ela aparece em **Conversas > Não atribuídas** em até 3 segundos.
+2. Abra a conversa e responda. Ela passa para **Minhas** e o outro celular recebe.
+3. Mande uma foto e um documento pelo 📎. Veja os tiques mudarem quando o cliente ler.
+4. Escreva uma **Nota interna**: ela não chega ao cliente.
+5. Transfira para outro atendente: o histórico mostra a transferência.
 
 ## Estrutura
 

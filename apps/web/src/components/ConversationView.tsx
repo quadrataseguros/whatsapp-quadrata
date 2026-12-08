@@ -9,6 +9,7 @@ import {
 import { api, apiUpload } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatDay, formatSize, formatTime } from "../lib/format";
+import { Avatar } from "./Avatar";
 
 type Item = { kind: "message"; at: string; m: ChatMessage } | { kind: "event"; at: string; e: ConversationEvent };
 
@@ -112,7 +113,9 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
   return (
     <div className="flex h-full flex-col">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3">
-        <div className="min-w-0">
+        <div className="flex min-w-0 items-center gap-3">
+          <Avatar name={conv.contact.displayName} url={conv.contact.avatarUrl} size={44} />
+          <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h2 className="truncate text-lg font-semibold">{conv.contact.displayName}</h2>
             <button onClick={() => void rename()} className="text-xs text-slate-400 hover:text-slate-700" title="Renomear contato">
@@ -123,6 +126,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
             {phone && phone !== conv.contact.displayName ? `${phone} · ` : ""}
             {conv.connection.name}
             {conv.status === "ARCHIVED" && " · Arquivada"}
+          </div>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">

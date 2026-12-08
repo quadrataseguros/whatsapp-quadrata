@@ -90,6 +90,10 @@ model Contact {
   pushName  String?  @map("push_name")
   /// Nome definido pela equipe (tem prioridade na tela).
   name      String?
+  /// Foto do perfil do WhatsApp (miniatura), quando o contato permite.
+  avatarMediaId   String?   @unique @map("avatar_media_id")
+  avatarCheckedAt DateTime? @map("avatar_checked_at")
+  avatar          Media?    @relation("avatar", fields: [avatarMediaId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -189,7 +193,8 @@ model Media {
   data      Bytes
   createdAt DateTime @default(now()) @map("created_at")
 
-  message Message?
+  message       Message?
+  contactAvatar Contact? @relation("avatar")
 
   @@map("media")
 }

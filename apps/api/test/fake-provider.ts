@@ -14,6 +14,8 @@ export class FakeProvider implements WhatsAppProvider {
   loggedOut = 0;
   sent: { chatJid: string; content: OutgoingContent }[] = [];
   failNextSend: string | null = null;
+  picture: { data: Buffer; mimeType: string } | null = null;
+  pictureCalls = 0;
   private seq = 0;
 
   constructor(
@@ -35,6 +37,10 @@ export class FakeProvider implements WhatsAppProvider {
   async logout() {
     this.loggedOut++;
     await this.emit({ status: "DISCONNECTED" });
+  }
+  async getProfilePicture() {
+    this.pictureCalls++;
+    return this.picture;
   }
   async send(chatJid: string, content: OutgoingContent) {
     if (this.failNextSend) {

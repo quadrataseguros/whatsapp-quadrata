@@ -139,6 +139,12 @@ export class WhatsAppManager {
     return provider.send(chatJid, content);
   }
 
+  async getProfilePicture(connectionId: string, chatJid: string) {
+    const provider = this.providers.get(connectionId);
+    if (!provider || provider.state.status !== "CONNECTED") return undefined; // sem conexão: tenta depois
+    return provider.getProfilePicture(chatJid);
+  }
+
   async connect(connectionId: string) {
     if (!this.active) {
       throw conflict("O servidor está terminando de iniciar. Tente de novo em alguns segundos.");

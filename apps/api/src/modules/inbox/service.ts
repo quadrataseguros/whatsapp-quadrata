@@ -36,7 +36,14 @@ export function preview(type: DbMessageType, text?: string | null) {
 
 export interface Sender {
   send(connectionId: string, chatJid: string, content: OutgoingContent): Promise<{ externalId: string }>;
+  /** undefined = não deu para consultar agora; null = contato sem foto. */
+  getProfilePicture(
+    connectionId: string,
+    chatJid: string,
+  ): Promise<{ data: Buffer; mimeType: string } | null | undefined>;
 }
+
+const AVATAR_REFRESH_MS = 24 * 60 * 60 * 1000;
 
 export interface Actor {
   id: string;
@@ -120,6 +127,8 @@ export class InboxService {
       throw err;
     }
 
+    if (incoming) void this.refreshAvatar(conversation.id);
+
     if (msg.media) {
       try {
         const data = await msg.media.download();
@@ -141,6 +150,40 @@ export class InboxService {
       }
     }
     return "saved";
+  }
+
+  /** Atualiza a foto do contato no máximo uma vez por dia. Nunca lança erro. */
+  async refreshAvatar(conversationId: string, opts: { force?: boolean } = {}): Promise<void> {
+    try {
+      const conv = await this.prisma.conversation.findUnique({
+        where: { id: conversationId },
+        include: { contact: true },
+      });
+      if (!conv) return;
+      const checked = conv.contact.avatarCheckedAt?.getTime() ?? 0;
+      if (!opts.force && Date.now() - checked < AVATAR_REFRESH_MS) return;
+
+      const picture = await this.sender.getProfilePicture(conv.connectionId, conv.chatJid);
+      if (picture === undefined) return; // número desconectado: tenta outra hora
+
+      const oldMediaId = conv.contact.avatarMediaId;
+      let avatarMediaId: string | null = null;
+      if (picture) {
+        const media = await this.prisma.media.create({
+          data: { mimeType: picture.mimeType, size: picture.data.length, data: new Uint8Array(picture.data) },
+        });
+        avatarMediaId = media.id;
+      }
+      await this.prisma.contact.update({
+        where: { id: conv.contactId },
+        data: { avatarMediaId, avatarCheckedAt: new Date() },
+      });
+      if (oldMediaId && oldMediaId !== avatarMediaId) {
+        await this.prisma.media.deleteMany({ where: { id: oldMediaId } });
+      }
+    } catch (err) {
+      this.logger.warn({ err, conversationId }, "não foi possível atualizar a foto do contato");
+    }
   }
 
   private async exists(externalId: string) {

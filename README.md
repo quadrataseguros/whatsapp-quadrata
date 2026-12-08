@@ -41,7 +41,7 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 ### O que a etapa 3 entrega
 - Tela **Conversas** para todos os usuários (todos enxergam todas as conversas): filtros **Minhas**, **Não atribuídas**, **Todas** e **Arquivadas**, busca por nome ou número, contador de não lidas. Atualiza sozinha a cada 3 segundos.
 - Toda mensagem recebida é gravada no banco na chegada, sem duplicar (id da mensagem do WhatsApp). Mensagens respondidas pelo próprio celular também entram no histórico.
-- Contatos criados automaticamente com o nome do WhatsApp; a equipe pode renomear.
+- Contatos criados automaticamente com o nome e a foto de perfil do WhatsApp (foto atualizada no máximo uma vez por dia; sem foto, aparecem as iniciais). A equipe pode renomear.
 - Envio de texto, imagem, áudio, vídeo e documento (até 16 MB), com os tiques de enviada, entregue e lida. Se o número estiver desconectado, a mensagem aparece como "não enviada" com o motivo.
 - **Assumir**, **Transferir** e **Arquivar**; responder uma conversa sem dono faz ela ser sua. Cliente que escreve numa conversa arquivada reabre a conversa.
 - **Assinatura do atendente:** o cliente recebe o nome de quem respondeu em negrito na primeira linha e a mensagem embaixo (também nas legendas de fotos e documentos). O nome usado é o cadastrado em Atendentes.

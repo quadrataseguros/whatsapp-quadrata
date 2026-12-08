@@ -224,6 +224,58 @@ describe("envio", () => {
   });
 });
 
+describe("foto do contato", () => {
+  // Espera a busca de foto que o recebimento dispara em segundo plano.
+  const settle = () => new Promise((r) => setTimeout(r, 150));
+
+  it("busca a foto, guarda e mostra na lista", async () => {
+    phone.picture = { data: Buffer.from([0xff, 0xd8, 0xff, 0x01]), mimeType: "image/jpeg" };
+    await receive(incoming());
+    await settle();
+    const conv = await onlyConversation();
+    await ctx.app.inbox.refreshAvatar(conv.id, { force: true });
+    const item = (await get(`/conversations/${conv.id}`)).json().conversation;
+    expect(item.contact.avatarUrl).toMatch(/^\/api\/media\//);
+    const img = await get(item.contact.avatarUrl.replace("/api", ""));
+    expect(img.headers["content-type"]).toBe("image/jpeg");
+  });
+
+  it("consulta no máximo uma vez por dia", async () => {
+    await receive(incoming());
+    await settle();
+    const conv = await onlyConversation();
+    await ctx.app.inbox.refreshAvatar(conv.id, { force: true });
+    const calls = phone.pictureCalls;
+    await ctx.app.inbox.refreshAvatar(conv.id);
+    await ctx.app.inbox.refreshAvatar(conv.id);
+    expect(phone.pictureCalls).toBe(calls);
+  });
+
+  it("contato que tirou a foto fica sem foto, e a antiga é apagada", async () => {
+    phone.picture = { data: Buffer.from([1, 2, 3]), mimeType: "image/jpeg" };
+    await receive(incoming());
+    await settle();
+    const conv = await onlyConversation();
+    await ctx.app.inbox.refreshAvatar(conv.id, { force: true });
+    phone.picture = null;
+    await ctx.app.inbox.refreshAvatar(conv.id, { force: true });
+    const contact = await ctx.prisma.contact.findUniqueOrThrow({ where: { id: conv.contactId } });
+    expect(contact.avatarMediaId).toBeNull();
+    expect(await ctx.prisma.media.count()).toBe(0);
+  });
+
+  it("número desconectado: não marca como consultado, tenta de novo depois", async () => {
+    await receive(incoming());
+    await settle();
+    const conv = await onlyConversation();
+    await ctx.prisma.contact.update({ where: { id: conv.contactId }, data: { avatarCheckedAt: null } });
+    await phone.emit({ status: "CONNECTING" });
+    await ctx.app.inbox.refreshAvatar(conv.id, { force: true });
+    const contact = await ctx.prisma.contact.findUniqueOrThrow({ where: { id: conv.contactId } });
+    expect(contact.avatarCheckedAt).toBeNull();
+  });
+});
+
 describe("assinatura do atendente", () => {
   it("nome em negrito na primeira linha, sem caracteres que quebram a formatação", async () => {
     const { signed } = await import("../src/modules/inbox/service.js");

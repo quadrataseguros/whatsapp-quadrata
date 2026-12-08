@@ -29,6 +29,7 @@ model User {
   assignedConversations Conversation[] @relation("assignee")
   messages              Message[]
   events                Event[]
+  quickReplies          QuickReply[]
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -213,4 +214,20 @@ model Event {
 
   @@index([entity, entityId, createdAt])
   @@map("events")
+}
+
+/// Respostas rápidas: frases prontas acionadas com "/" no campo de mensagem.
+/// Variáveis aceitas no texto: {nome} (primeiro nome do cliente) e {atendente}.
+model QuickReply {
+  id          String   @id @default(uuid())
+  /// Atalho digitado depois da barra, ex.: "bomdia" → /bomdia
+  shortcut    String   @unique
+  text        String
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@map("quick_replies")
 }

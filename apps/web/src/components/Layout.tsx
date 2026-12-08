@@ -27,6 +27,9 @@ export function Layout() {
               </NavLink>
             </>
           )}
+          <NavLink to="/respostas-rapidas" className={link}>
+            Respostas rápidas
+          </NavLink>
           <NavLink to="/minha-conta" className={link}>
             Minha conta
           </NavLink>

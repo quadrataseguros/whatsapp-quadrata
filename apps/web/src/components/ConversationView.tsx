@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
+  fillQuickReply,
   formatPhone,
+  type QuickReply,
   type ChatMessage,
   type ConversationEvent,
   type ConversationListItem,
@@ -188,7 +190,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
         })}
       </div>
 
-      <Composer conversationId={id} onSent={async () => {
+      <Composer conversationId={id} contactName={conv.contact.name ?? conv.contact.pushName} onSent={async () => {
         stickToBottom.current = true;
         await load();
         onChanged();
@@ -271,9 +273,51 @@ function MediaBlock({ m }: { m: ChatMessage }) {
   );
 }
 
-function Composer({ conversationId, onSent }: { conversationId: string; onSent: () => Promise<void> }) {
+function Composer({
+  conversationId,
+  contactName,
+  onSent,
+}: {
+  conversationId: string;
+  contactName: string | null;
+  onSent: () => Promise<void>;
+}) {
+  const { user } = useAuth();
   const [mode, setMode] = useState<"message" | "note">("message");
   const [text, setText] = useState("");
+  const [replies, setReplies] = useState<QuickReply[]>([]);
+  const [pickIndex, setPickIndex] = useState(0);
+  const [pickerClosed, setPickerClosed] = useState(false);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    api<{ quickReplies: QuickReply[] }>("/quick-replies")
+      .then((r) => setReplies(r.quickReplies))
+      .catch(() => undefined);
+  }, []);
+
+  // "/" no início do campo abre a lista de respostas rápidas.
+  const slash = text.match(/^\/(\S*)$/);
+  const query = slash?.[1]?.toLowerCase() ?? "";
+  const matches = slash
+    ? replies
+        .filter((r) => r.shortcut.includes(query) || r.text.toLowerCase().includes(query))
+        .sort((a, b) => Number(!a.shortcut.startsWith(query)) - Number(!b.shortcut.startsWith(query)))
+        .slice(0, 8)
+    : [];
+  const pickerOpen = !!slash && !pickerClosed;
+
+  function pick(r: QuickReply) {
+    setText(fillQuickReply(r.text, { contactName, agentName: user?.name }));
+    setPickerClosed(false);
+    requestAnimationFrame(() => {
+      const el = textarea.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      }
+    });
+  }
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -308,6 +352,28 @@ function Composer({ conversationId, onSent }: { conversationId: string; onSent: 
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
+    if (pickerOpen && matches.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        setPickIndex((i) => (i + 1) % matches.length);
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        setPickIndex((i) => (i - 1 + matches.length) % matches.length);
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        pick(matches[Math.min(pickIndex, matches.length - 1)]!);
+        return;
+      }
+    }
+    if (pickerOpen && e.key === "Escape") {
+      e.preventDefault();
+      setPickerClosed(true);
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       void submit();
@@ -336,6 +402,45 @@ function Composer({ conversationId, onSent }: { conversationId: string; onSent: 
         {note && <span className="self-center pl-2 text-amber-700">Só a equipe vê. Não é enviada ao cliente.</span>}
       </div>
       {error && <div className="mb-2 text-sm text-red-600">{error}</div>}
+      {pickerOpen && (
+        <div className="mb-2 max-h-72 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg">
+          {matches.length === 0 ? (
+            <div className="px-3 py-2 text-sm text-slate-500">
+              {replies.length === 0 ? (
+                <>
+                  Nenhuma resposta rápida cadastrada.{" "}
+                  <a href="/respostas-rapidas" className="text-emerald-700 underline">
+                    Cadastrar
+                  </a>
+                </>
+              ) : (
+                `Nenhuma resposta começa com /${query}`
+              )}
+            </div>
+          ) : (
+            matches.map((r, i) => (
+              <button
+                key={r.id}
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  pick(r);
+                }}
+                onMouseEnter={() => setPickIndex(i)}
+                className={`block w-full px-3 py-2 text-left ${i === Math.min(pickIndex, matches.length - 1) ? "bg-emerald-50" : ""}`}
+              >
+                <span className="font-mono text-sm font-semibold text-emerald-700">/{r.shortcut}</span>
+                <span className="ml-2 line-clamp-1 text-sm text-slate-600">
+                  {fillQuickReply(r.text, { contactName, agentName: user?.name })}
+                </span>
+              </button>
+            ))
+          )}
+          <div className="border-t border-slate-100 px-3 py-1 text-xs text-slate-400">
+            ↑ ↓ para escolher · Enter para usar · Esc para fechar
+          </div>
+        </div>
+      )}
       {file && (
         <div className="mb-2 flex items-center gap-2 text-sm text-slate-700">
           📎 {file.name} ({formatSize(file.size)})
@@ -364,11 +469,24 @@ function Composer({ conversationId, onSent }: { conversationId: string; onSent: 
           </>
         )}
         <textarea
+          ref={textarea}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setPickIndex(0);
+            if (!e.target.value.startsWith("/")) setPickerClosed(false);
+          }}
           onKeyDown={onKeyDown}
+          spellCheck
+          lang="pt-BR"
+          autoCorrect="on"
+          autoCapitalize="sentences"
           rows={2}
-          placeholder={note ? "Escreva uma nota para a equipe…" : "Escreva uma mensagem… (Enter envia, Shift+Enter quebra linha)"}
+          placeholder={
+            note
+              ? "Escreva uma nota para a equipe…"
+              : "Escreva uma mensagem… (/ para respostas rápidas · Enter envia · Shift+Enter quebra linha)"
+          }
           className="flex-1 resize-none rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
         />
         <button

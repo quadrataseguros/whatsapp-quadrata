@@ -190,3 +190,42 @@ export function formatPhone(e164: string | null | undefined): string | null {
   const m = e164.match(/^55(\d{2})(\d{4,5})(\d{4})$/);
   return m ? `+55 ${m[1]} ${m[2]}-${m[3]}` : `+${e164}`;
 }
+
+// ---------------------------------------------------------------------------
+// Respostas rápidas
+
+export const quickReplySchema = z.object({
+  shortcut: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .transform((s) => s.replace(/^\//, ""))
+    .pipe(
+      z
+        .string()
+        .min(2, { message: "O atalho precisa ter pelo menos 2 caracteres" })
+        .max(30, { message: "Atalho muito longo" })
+        .regex(/^[a-z0-9_-]+$/, { message: "Use só letras sem acento, números, - ou _ (sem espaços)" }),
+    ),
+  text: z.string().trim().min(1, { message: "Escreva o texto da resposta" }).max(4096, { message: "Texto muito longo" }),
+});
+export type QuickReplyInput = z.input<typeof quickReplySchema>;
+
+export interface QuickReply {
+  id: string;
+  shortcut: string;
+  text: string;
+  createdBy: string | null;
+  updatedAt: string;
+}
+
+/** Troca {nome} e {atendente} no texto de uma resposta rápida. */
+export function fillQuickReply(text: string, vars: { contactName?: string | null; agentName?: string | null }) {
+  const first = (vars.contactName ?? "").trim().split(/\s+/)[0] ?? "";
+  const usable = first && !/^[+\d]/.test(first) ? first : "";
+  return text
+    .replace(/\{nome\}/gi, usable)
+    .replace(/\{atendente\}/gi, vars.agentName ?? "")
+    .replace(/ +([,!.?])/g, "$1")
+    .replace(/ {2,}/g, " ");
+}

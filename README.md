@@ -46,6 +46,8 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - **Assumir**, **Transferir** e **Arquivar**; responder uma conversa sem dono faz ela ser sua. Cliente que escreve numa conversa arquivada reabre a conversa.
 - **Assinatura do atendente:** o cliente recebe o nome de quem respondeu em negrito na primeira linha e a mensagem embaixo na letra "moderna itálica" (letras especiais Unicode, também nas legendas). Links, e-mails e palavras com número (telefone, CEP, placa, PIX, valores) ficam na letra normal para continuarem clicáveis e copiáveis. No painel a mensagem aparece na letra normal. Para voltar à letra normal, basta trocar `signed()` em `apps/api/src/modules/inbox/service.ts`.
 - **Notas internas** (amarelas), só para a equipe.
+- **Respostas rápidas:** digite `/` no início do campo de mensagem para abrir a lista de frases prontas (↑ ↓ e Enter). `{nome}` vira o primeiro nome do cliente e `{atendente}` o nome de quem responde. Todos cadastram e editam em **Respostas rápidas**.
+- **Corretor ortográfico** em português no campo de mensagem (sublinhado vermelho; clique com o botão direito para ver as sugestões). Usa o dicionário do navegador: no Chrome, confira se "Português (Brasil)" está ativo em Configurações > Idiomas > Corretor ortográfico.
 - Histórico de atribuições, transferências e arquivamentos dentro da conversa.
 - Mídias recebidas são baixadas na chegada e guardadas no banco. Arquivos de tipos perigosos (HTML etc.) são sempre baixados, nunca abertos no navegador.
 - Grupos, status e canais do WhatsApp são ignorados.

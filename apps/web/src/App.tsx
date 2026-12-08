@@ -6,6 +6,7 @@ import { InboxPage } from "./pages/InboxPage";
 import { UsersPage } from "./pages/UsersPage";
 import { AccountPage } from "./pages/AccountPage";
 import { ConnectionsPage } from "./pages/ConnectionsPage";
+import { QuickRepliesPage } from "./pages/QuickRepliesPage";
 
 export function App() {
   const { user, loading } = useAuth();
@@ -27,6 +28,7 @@ export function App() {
         <Route path="conversas/:id" element={<InboxPage />} />
         <Route path="atendentes" element={user.role === "ADMIN" ? <UsersPage /> : <Navigate to="/" replace />} />
         <Route path="conexoes" element={user.role === "ADMIN" ? <ConnectionsPage /> : <Navigate to="/" replace />} />
+        <Route path="respostas-rapidas" element={<QuickRepliesPage />} />
         <Route path="minha-conta" element={<AccountPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

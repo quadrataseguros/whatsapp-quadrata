@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { IncomingMessage } from "../src/modules/whatsapp/provider.js";
 import { fakeFactory, type FakeProvider } from "./fake-provider.js";
+import { styleText } from "../src/modules/inbox/service.js";
 import { createUser, login, resetDb, setupApp, type Ctx } from "./helpers.js";
 
 const { fakes, factory } = fakeFactory();
@@ -146,7 +147,7 @@ describe("envio", () => {
     const res = await post(`/conversations/${conv.id}/messages`, { text: "Olá Carlos!" });
     expect(res.statusCode).toBe(201);
     expect(res.json().message).toMatchObject({ status: "SENT", direction: "OUT", author: { name: "Ana" } });
-    expect(phone.sent).toEqual([{ chatJid: "5511999990000@s.whatsapp.net", content: { type: "text", text: "*Ana*\nOlá Carlos!" } }]);
+    expect(phone.sent).toEqual([{ chatJid: "5511999990000@s.whatsapp.net", content: { type: "text", text: `*Ana*\n${styleText("Olá Carlos!")}` } }]);
     // No histórico fica só a mensagem; o nome aparece no balão.
     expect(res.json().message.text).toBe("Olá Carlos!");
     expect((await onlyConversation()).assignedToId).toBe(ana.id);
@@ -201,7 +202,7 @@ describe("envio", () => {
       type: "document",
       fileName: "apolice.pdf",
       mimeType: "application/pdf",
-      caption: "*Ana*\nSua apólice",
+      caption: `*Ana*\n${styleText("Sua apólice")}`,
     });
 
     const media = await get(`/media/${res.json().message.media.id}`);
@@ -279,9 +280,29 @@ describe("foto do contato", () => {
 describe("assinatura do atendente", () => {
   it("nome em negrito na primeira linha, sem caracteres que quebram a formatação", async () => {
     const { signed } = await import("../src/modules/inbox/service.js");
-    expect(signed("Fabricio", "Olá, em que posso ajudar?")).toBe("*Fabricio*\nOlá, em que posso ajudar?");
-    expect(signed("Fa*bri_cio", "Oi")).toBe("*Fabricio*\nOi");
+    expect(signed("Fabricio", "Oi")).toBe("*Fabricio*\n𝙊𝙞");
+    expect(signed("Fa*bri_cio", "Oi")).toBe("*Fabricio*\n𝙊𝙞");
     expect(signed("Fabricio")).toBe("*Fabricio*");
+  });
+});
+
+describe("letra moderna itálica", () => {
+  it("converte as letras e mantém acentos", () => {
+    expect(styleText("Olá, em que posso ajudar?")).toBe("𝙊𝙡a\u0301, 𝙚𝙢 𝙦𝙪𝙚 𝙥𝙤𝙨𝙨𝙤 𝙖𝙟𝙪𝙙𝙖𝙧?".replace("a\u0301", "𝙖\u0301"));
+    expect(styleText("ação")).toBe("𝙖𝙘\u0327𝙖\u0303𝙤");
+  });
+
+  it("não mexe em links, e-mails, números, telefones e chaves PIX", () => {
+    const t = "Acesse https://quadrata.com.br ou www.quadrata.com.br, escreva para contato@quadrata.com.br, CEP 06454-000, placa ABC1D23, valor R$ 1.250,00";
+    const out = styleText(t);
+    for (const keep of ["https://quadrata.com.br", "www.quadrata.com.br,", "contato@quadrata.com.br,", "06454-000,", "ABC1D23,", "1.250,00"]) {
+      expect(out).toContain(keep);
+    }
+    expect(out).not.toContain("Acesse");
+  });
+
+  it("mantém quebras de linha e espaços", () => {
+    expect(styleText("a\n\nb  c")).toBe("𝙖\n\n𝙗  𝙘");
   });
 });
 

@@ -221,6 +221,7 @@ export class InboxService {
       | { type: "file"; data: Buffer; mimeType: string; fileName?: string; caption?: string },
   ) {
     const conv = await this.loadConversation(conversationId);
+    await this.ensureMayStart(conv);
 
     let content: OutgoingContent;
     let type: DbMessageType;
@@ -265,6 +266,22 @@ export class InboxService {
       data: { lastMessageAt: new Date(), lastMessagePreview: preview(type, text), unreadCount: 0 },
     });
     return result;
+  }
+
+  /**
+   * Regra de opt-in: o sistema só puxa conversa com quem nunca escreveu se o
+   * consentimento estiver registrado. Conversa iniciada pelo próprio celular
+   * (já tem mensagens) segue normalmente.
+   */
+  private async ensureMayStart(conv: { id: string; contactId: string; lastIncomingAt: Date | null }) {
+    if (conv.lastIncomingAt) return;
+    const [contact, messages, wroteElsewhere] = await Promise.all([
+      this.prisma.contact.findUnique({ where: { id: conv.contactId }, select: { optIn: true } }),
+      this.prisma.message.count({ where: { conversationId: conv.id, isNote: false } }),
+      this.prisma.conversation.count({ where: { contactId: conv.contactId, lastIncomingAt: { not: null } } }),
+    ]);
+    if (messages > 0 || wroteElsewhere > 0 || contact?.optIn) return;
+    throw badRequest("Este contato ainda não escreveu. Registre o opt-in antes de enviar a primeira mensagem.");
   }
 
   async addNote(conversationId: string, actor: Actor, text: string) {

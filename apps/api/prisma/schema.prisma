@@ -30,6 +30,7 @@ model User {
   messages              Message[]
   events                Event[]
   quickReplies          QuickReply[]
+  deals                 Deal[]
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -95,6 +96,14 @@ model Contact {
   avatarMediaId   String?   @unique @map("avatar_media_id")
   avatarCheckedAt DateTime? @map("avatar_checked_at")
   avatar          Media?    @relation("avatar", fields: [avatarMediaId], references: [id], onDelete: SetNull)
+  email           String?
+  notes           String?
+  /// LGPD: consentimento para receber mensagens.
+  optIn           Boolean   @default(false) @map("opt_in")
+  optInAt         DateTime? @map("opt_in_at")
+  optInSource     String?   @map("opt_in_source")
+  tags            ContactTag[]
+  deals           Deal[]
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -230,4 +239,60 @@ model QuickReply {
   createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
   @@map("quick_replies")
+}
+
+// ---------------------------------------------------------------------------
+// Etapa 4: tags e funil de vendas
+
+model Tag {
+  id        String       @id @default(uuid())
+  name      String       @unique
+  color     String       @default("#059669")
+  createdAt DateTime     @default(now()) @map("created_at")
+  contacts  ContactTag[]
+
+  @@map("tags")
+}
+
+model ContactTag {
+  contactId String  @map("contact_id")
+  tagId     String  @map("tag_id")
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([contactId, tagId])
+  @@index([tagId])
+  @@map("contact_tags")
+}
+
+model PipelineStage {
+  id        String   @id @default(uuid())
+  name      String
+  position  Int
+  createdAt DateTime @default(now()) @map("created_at")
+  deals     Deal[]
+
+  @@map("pipeline_stages")
+}
+
+model Deal {
+  id        String   @id @default(uuid())
+  title     String
+  contactId String   @map("contact_id")
+  stageId   String   @map("stage_id")
+  ownerId   String?  @map("owner_id")
+  /// Valor em centavos (opcional).
+  valueCents Int?    @map("value_cents")
+  /// Ordem do cartão dentro da coluna.
+  position  Float    @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  contact Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  stage   PipelineStage @relation(fields: [stageId], references: [id], onDelete: Restrict)
+  owner   User?         @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+
+  @@index([stageId, position])
+  @@index([contactId])
+  @@map("deals")
 }

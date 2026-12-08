@@ -1,11 +1,13 @@
 import { NavLink, Outlet, useLocation } from "react-router";
 import { ROLE_LABELS } from "@wq/shared";
 import { useAuth } from "../lib/auth";
+import { useNotifications } from "../lib/notifications";
 
 export function Layout() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
-  const fullBleed = pathname === "/" || pathname.startsWith("/conversas");
+  const notify = useNotifications();
+  const fullBleed = ["/", "/conversas", "/funil", "/contatos"].some((p) => (p === "/" ? pathname === "/" : pathname.startsWith(p)));
   const link = ({ isActive }: { isActive: boolean }) =>
     `block rounded-md px-3 py-2 text-sm ${isActive ? "bg-emerald-700 text-white" : "text-emerald-50 hover:bg-emerald-700/60"}`;
 
@@ -16,6 +18,12 @@ export function Layout() {
         <nav className="space-y-1">
           <NavLink to="/" className={({ isActive }) => link({ isActive: isActive && (pathname === "/" || pathname.startsWith("/conversas")) })}>
             Conversas
+          </NavLink>
+          <NavLink to="/funil" className={link}>
+            Funil
+          </NavLink>
+          <NavLink to="/contatos" className={link}>
+            Contatos
           </NavLink>
           {user?.role === "ADMIN" && (
             <>
@@ -34,7 +42,19 @@ export function Layout() {
             Minha conta
           </NavLink>
         </nav>
-        <div className="mt-auto border-t border-emerald-700 pt-4 text-sm text-emerald-100">
+        <div className="mt-auto space-y-1 pb-3 text-xs text-emerald-100">
+          <label className="flex cursor-pointer items-center gap-2">
+            <input type="checkbox" checked={notify.sound} onChange={(e) => notify.setSound(e.target.checked)} />
+            Som de nova mensagem
+          </label>
+          {notify.permission === "default" && (
+            <button onClick={() => void notify.enableBrowserNotifications()} className="underline hover:text-white">
+              Ativar avisos do navegador
+            </button>
+          )}
+          {notify.permission === "denied" && <div className="text-emerald-200/80">Avisos bloqueados no navegador</div>}
+        </div>
+        <div className="border-t border-emerald-700 pt-4 text-sm text-emerald-100">
           <div className="font-medium text-white">{user?.name}</div>
           <div className="text-xs">{user && ROLE_LABELS[user.role]}</div>
           <button onClick={() => void logout()} className="mt-2 text-xs underline hover:text-white">

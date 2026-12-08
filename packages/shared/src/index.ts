@@ -177,11 +177,7 @@ export const noteSchema = z.object({
 });
 
 export const assignSchema = z.object({
-  userId: z.uuid({ message: "Atendente inválido" }).nullable(),
-});
-
-export const updateContactSchema = z.object({
-  name: z.string().trim().max(100, { message: "Nome muito longo" }).nullable(),
+  userId: z.guid({ message: "Atendente inválido" }).nullable(),
 });
 
 /** Formata telefone E.164 brasileiro para exibição. */
@@ -228,4 +224,173 @@ export function fillQuickReply(text: string, vars: { contactName?: string | null
     .replace(/\{atendente\}/gi, vars.agentName ?? "")
     .replace(/ +([,!.?])/g, "$1")
     .replace(/ {2,}/g, " ");
+}
+
+// ---------------------------------------------------------------------------
+// Contatos, tags e funil
+
+export interface TagRef {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export const TAG_COLORS = ["#059669", "#0284c7", "#7c3aed", "#d97706", "#dc2626", "#db2777", "#475569", "#0d9488"] as const;
+
+export const tagSchema = z.object({
+  name: z.string().trim().min(1, { message: "Informe o nome da tag" }).max(30, { message: "Nome muito longo" }),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, { message: "Cor inválida" })
+    .default("#059669"),
+});
+
+export const contactUpdateSchema = z.object({
+  name: z.string().trim().max(100, { message: "Nome muito longo" }).nullable().optional(),
+  email: z
+    .union([z.literal(""), z.email({ message: "E-mail inválido" })])
+    .nullable()
+    .optional()
+    .transform((v) => (v ? v.trim().toLowerCase() : v === undefined ? undefined : null)),
+  notes: z.string().max(5000, { message: "Observações muito longas" }).nullable().optional(),
+});
+
+export const contactTagsSchema = z.object({ tagIds: z.array(z.guid()).max(30) });
+
+export const optInSchema = z.object({
+  source: z.string().trim().min(2, { message: "Informe como o cliente autorizou" }).max(200),
+});
+
+export interface ContactSummary {
+  id: string;
+  displayName: string;
+  name: string | null;
+  pushName: string | null;
+  phone: string | null;
+  email: string | null;
+  avatarUrl: string | null;
+  tags: TagRef[];
+  optIn: boolean;
+  lastMessageAt: string | null;
+}
+
+export interface DealCard {
+  id: string;
+  title: string;
+  stageId: string;
+  position: number;
+  valueCents: number | null;
+  owner: PersonRef | null;
+  contact: { id: string; displayName: string; avatarUrl: string | null; phone: string | null };
+  conversationId: string | null;
+  updatedAt: string;
+}
+
+export interface ContactDetail extends ContactSummary {
+  notes: string | null;
+  optInAt: string | null;
+  optInSource: string | null;
+  createdAt: string;
+  conversations: { id: string; connectionName: string; status: "OPEN" | "ARCHIVED"; lastMessageAt: string; assignedTo: PersonRef | null }[];
+  deals: DealCard[];
+}
+
+export interface PipelineStage {
+  id: string;
+  name: string;
+  position: number;
+}
+
+export const stageSchema = z.object({
+  name: z.string().trim().min(1, { message: "Informe o nome da etapa" }).max(40, { message: "Nome muito longo" }),
+});
+
+export const stageOrderSchema = z.object({ ids: z.array(z.guid()).min(1) });
+
+const valueCents = z
+  .number({ message: "Valor inválido" })
+  .int()
+  .min(0, { message: "Valor não pode ser negativo" })
+  .max(100_000_000_00, { message: "Valor muito alto" })
+  .nullable()
+  .optional();
+
+export const createDealSchema = z.object({
+  title: z.string().trim().min(2, { message: "Dê um título ao negócio" }).max(120, { message: "Título muito longo" }),
+  contactId: z.guid({ message: "Contato inválido" }),
+  stageId: z.guid().optional(),
+  ownerId: z.guid().nullable().optional(),
+  valueCents,
+});
+
+export const updateDealSchema = z.object({
+  title: z.string().trim().min(2, { message: "Dê um título ao negócio" }).max(120).optional(),
+  ownerId: z.guid().nullable().optional(),
+  valueCents,
+});
+
+export const moveDealSchema = z.object({
+  stageId: z.guid(),
+  /** Índice de destino dentro da coluna (0 = topo). */
+  index: z.number().int().min(0),
+});
+
+export function formatMoney(cents: number | null | undefined): string {
+  if (cents == null) return "";
+  return (cents / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+
+/** "1.234,56" ou "1234,56" ou "1234.56" → centavos. */
+export function parseMoney(input: string): number | null {
+  const t = input.replace(/[^\d.,]/g, "");
+  if (!t) return null;
+  const normalized = t.includes(",") ? t.replace(/\./g, "").replace(",", ".") : t;
+  const n = Number(normalized);
+  return Number.isFinite(n) ? Math.round(n * 100) : null;
+}
+
+export interface NotificationItem {
+  messageId: string;
+  conversationId: string;
+  contactName: string;
+  preview: string;
+  createdAt: string;
+}
+
+/** Telefone digitado → E.164 sem "+". Número brasileiro sem DDI ganha o 55. */
+export function normalizePhone(input: string): string | null {
+  const d = input.replace(/\D/g, "");
+  if (input.trim().startsWith("+")) return d.length >= 10 && d.length <= 15 ? d : null;
+  if (d.length === 10 || d.length === 11) return `55${d}`;
+  if (d.length >= 12 && d.length <= 15) return d;
+  return null;
+}
+
+export const createContactSchema = z.object({
+  phone: z
+    .string()
+    .transform((v, ctx) => {
+      const p = normalizePhone(v);
+      if (!p) {
+        ctx.addIssue({ code: "custom", message: "Telefone inválido. Use DDD + número, ex.: 11 91234-5678" });
+        return z.NEVER;
+      }
+      return p;
+    }),
+  name: z.string().trim().max(100, { message: "Nome muito longo" }).optional(),
+  email: z
+    .union([z.literal(""), z.email({ message: "E-mail inválido" })])
+    .optional()
+    .transform((v) => (v ? v.trim().toLowerCase() : undefined)),
+});
+
+export const startConversationSchema = z.object({ connectionId: z.guid({ message: "Escolha o número" }) });
+
+export interface DealEvent {
+  id: string;
+  type: "DEAL_CREATED" | "STAGE_CHANGED" | "DEAL_UPDATED" | string;
+  actorName: string | null;
+  fromStage: string | null;
+  toStage: string | null;
+  createdAt: string;
 }

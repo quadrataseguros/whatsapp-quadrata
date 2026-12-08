@@ -18,6 +18,8 @@ import type { ProviderFactory } from "./modules/whatsapp/provider.js";
 import { InboxService } from "./modules/inbox/service.js";
 import { inboxRoutes } from "./modules/inbox/routes.js";
 import { quickReplyRoutes } from "./modules/inbox/quick-replies.js";
+import { contactRoutes } from "./modules/contacts/routes.js";
+import { pipelineRoutes } from "./modules/pipeline/routes.js";
 import fastifyMultipart from "@fastify/multipart";
 
 declare module "fastify" {
@@ -94,6 +96,8 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
       await api.register(connectionRoutes);
       await api.register(inboxRoutes);
       await api.register(quickReplyRoutes);
+      await api.register(contactRoutes);
+      await api.register(pipelineRoutes);
     },
     { prefix: "/api" },
   );

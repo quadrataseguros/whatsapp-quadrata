@@ -5,13 +5,15 @@ import {
   formatPhone,
   noteSchema,
   sendTextSchema,
-  updateContactSchema,
   type ChatMessage,
   type ConversationEvent,
   type ConversationFilter,
   type ConversationListItem,
+  type NotificationItem,
 } from "@wq/shared";
 import { badRequest, notFound } from "../../lib/errors.js";
+import { preview } from "./service.js";
+import { displayName } from "../contacts/mappers.js";
 
 const conversationInclude = {
   contact: true,
@@ -242,12 +244,37 @@ export async function inboxRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.patch<{ Params: { id: string } }>("/contacts/:id", async (req) => {
-    const { name } = updateContactSchema.parse(req.body);
-    const exists = await prisma.contact.findUnique({ where: { id: req.params.id } });
-    if (!exists) throw notFound("Contato não encontrado");
-    await prisma.contact.update({ where: { id: req.params.id }, data: { name: name || null } });
-    return { ok: true };
+  /**
+   * Mensagens novas de clientes em conversas abertas que são minhas ou sem
+   * dono. O painel consulta a cada poucos segundos para avisar o atendente.
+   */
+  app.get<{ Querystring: { since?: string } }>("/notifications", async (req) => {
+    const now = new Date();
+    const since = req.query.since ? new Date(req.query.since) : now;
+    if (Number.isNaN(since.getTime())) throw badRequest("Data inválida");
+    // Nunca volta mais que 10 minutos: evita uma enxurrada de avisos ao reabrir o painel.
+    const from = new Date(Math.max(since.getTime(), now.getTime() - 10 * 60 * 1000));
+    const rows = await prisma.message.findMany({
+      where: {
+        direction: "IN",
+        createdAt: { gt: from, lte: now },
+        conversation: {
+          status: "OPEN",
+          OR: [{ assignedToId: req.currentUser.id }, { assignedToId: null }],
+        },
+      },
+      include: { conversation: { include: { contact: true } } },
+      orderBy: { createdAt: "asc" },
+      take: 20,
+    });
+    const notifications: NotificationItem[] = rows.map((m) => ({
+      messageId: m.id,
+      conversationId: m.conversationId,
+      contactName: displayName(m.conversation.contact),
+      preview: preview(m.type, m.text),
+      createdAt: m.createdAt.toISOString(),
+    }));
+    return { notifications, serverTime: now.toISOString() };
   });
 
   app.get<{ Params: { id: string } }>("/media/:id", async (req, reply) => {

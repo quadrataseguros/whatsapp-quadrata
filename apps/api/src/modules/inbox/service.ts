@@ -1,0 +1,299 @@
+import type { Logger } from "pino";
+import type { PrismaClient } from "../../lib/prisma.js";
+import { badRequest, notFound } from "../../lib/errors.js";
+import type { DeliveryStatus, IncomingMessage, MessageKind, OutgoingContent } from "../whatsapp/provider.js";
+
+type DbMessageType = "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "STICKER" | "OTHER";
+
+const KIND_TO_TYPE: Record<MessageKind, DbMessageType> = {
+  text: "TEXT",
+  image: "IMAGE",
+  audio: "AUDIO",
+  video: "VIDEO",
+  document: "DOCUMENT",
+  sticker: "STICKER",
+  other: "OTHER",
+};
+
+const PREVIEW_LABEL: Record<DbMessageType, string> = {
+  TEXT: "",
+  IMAGE: "📷 Foto",
+  AUDIO: "🎤 Áudio",
+  VIDEO: "🎥 Vídeo",
+  DOCUMENT: "📄 Documento",
+  STICKER: "Figurinha",
+  OTHER: "Mensagem não suportada",
+};
+
+const STATUS_RANK: Record<string, number> = { PENDING: 0, SENT: 1, DELIVERED: 2, READ: 3 };
+
+export function preview(type: DbMessageType, text?: string | null) {
+  const label = PREVIEW_LABEL[type];
+  const t = text?.trim();
+  const full = label && t ? `${label}: ${t}` : label || t || "";
+  return full.length > 120 ? `${full.slice(0, 117)}…` : full;
+}
+
+export interface Sender {
+  send(connectionId: string, chatJid: string, content: OutgoingContent): Promise<{ externalId: string }>;
+}
+
+export interface Actor {
+  id: string;
+  name: string;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Regras da caixa de conversas: gravar o que chega, enviar, atribuir, arquivar. */
+export class InboxService {
+  /** Espera antes de gravar uma mensagem "enviada por nós", para não duplicar o eco de um envio feito pelo próprio sistema. */
+  echoDelayMs = 1500;
+
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly sender: Sender,
+    private readonly logger: Logger,
+  ) {}
+
+  // ---------------------------------------------------------------- recebimento
+
+  async recordIncoming(connectionId: string, msg: IncomingMessage): Promise<"saved" | "duplicate"> {
+    if (await this.exists(msg.externalId)) return "duplicate";
+    if (msg.fromMe) {
+      await sleep(this.echoDelayMs);
+      if (await this.exists(msg.externalId)) return "duplicate";
+    }
+
+    const waId = msg.phone ?? msg.chatJid;
+    const contact = await this.prisma.contact.upsert({
+      where: { waId },
+      create: { waId, phone: msg.phone, pushName: msg.pushName },
+      update: {
+        ...(msg.pushName ? { pushName: msg.pushName } : {}),
+        ...(msg.phone ? { phone: msg.phone } : {}),
+      },
+    });
+
+    const type = KIND_TO_TYPE[msg.type];
+    const incoming = !msg.fromMe;
+    const conversation = await this.prisma.conversation.upsert({
+      where: { connectionId_contactId: { connectionId, contactId: contact.id } },
+      create: {
+        connectionId,
+        contactId: contact.id,
+        chatJid: msg.chatJid,
+        lastMessageAt: msg.timestamp,
+        lastMessagePreview: preview(type, msg.text),
+        unreadCount: incoming ? 1 : 0,
+        lastIncomingAt: incoming ? msg.timestamp : null,
+      },
+      update: {
+        lastMessageAt: msg.timestamp,
+        lastMessagePreview: preview(type, msg.text),
+        ...(incoming
+          ? {
+              chatJid: msg.chatJid,
+              unreadCount: { increment: 1 },
+              lastIncomingAt: msg.timestamp,
+              status: "OPEN", // cliente escreveu: reabre se estava arquivada
+            }
+          : {}),
+      },
+    });
+
+    let message;
+    try {
+      message = await this.prisma.message.create({
+        data: {
+          conversationId: conversation.id,
+          direction: incoming ? "IN" : "OUT",
+          type,
+          text: msg.text,
+          externalId: msg.externalId,
+          status: incoming ? "RECEIVED" : "SENT",
+          createdAt: msg.timestamp,
+        },
+      });
+    } catch (err) {
+      if ((err as { code?: string }).code === "P2002") return "duplicate";
+      throw err;
+    }
+
+    if (msg.media) {
+      try {
+        const data = await msg.media.download();
+        const media = await this.prisma.media.create({
+          data: {
+            mimeType: msg.media.mimeType,
+            fileName: msg.media.fileName,
+            size: data.length,
+            data: new Uint8Array(data),
+          },
+        });
+        await this.prisma.message.update({ where: { id: message.id }, data: { mediaId: media.id } });
+      } catch (err) {
+        this.logger.warn({ err, messageId: message.id }, "não foi possível baixar a mídia");
+        await this.prisma.message.update({
+          where: { id: message.id },
+          data: { error: "Não foi possível baixar o arquivo." },
+        });
+      }
+    }
+    return "saved";
+  }
+
+  private async exists(externalId: string) {
+    return !!(await this.prisma.message.findUnique({ where: { externalId }, select: { id: true } }));
+  }
+
+  async updateDelivery(externalId: string, status: DeliveryStatus) {
+    const msg = await this.prisma.message.findUnique({ where: { externalId } });
+    if (!msg || msg.direction !== "OUT") return;
+    if (status === "FAILED") {
+      if (msg.status === "PENDING" || msg.status === "SENT") {
+        await this.prisma.message.update({ where: { id: msg.id }, data: { status: "FAILED" } });
+      }
+      return;
+    }
+    // Só avança: enviada → entregue → lida.
+    if ((STATUS_RANK[status] ?? -1) > (STATUS_RANK[msg.status] ?? 99)) {
+      await this.prisma.message.update({ where: { id: msg.id }, data: { status } });
+    }
+  }
+
+  // ---------------------------------------------------------------- envio
+
+  private async loadConversation(id: string) {
+    const conv = await this.prisma.conversation.findUnique({ where: { id } });
+    if (!conv) throw notFound("Conversa não encontrada");
+    return conv;
+  }
+
+  async send(
+    conversationId: string,
+    actor: Actor,
+    input:
+      | { type: "text"; text: string }
+      | { type: "file"; data: Buffer; mimeType: string; fileName?: string; caption?: string },
+  ) {
+    const conv = await this.loadConversation(conversationId);
+
+    let content: OutgoingContent;
+    let type: DbMessageType;
+    let text: string | undefined;
+    let mediaId: string | undefined;
+
+    if (input.type === "text") {
+      text = input.text.trim();
+      if (!text) throw badRequest("Escreva uma mensagem");
+      content = { type: "text", text };
+      type = "TEXT";
+    } else {
+      const kind = fileKind(input.mimeType);
+      type = KIND_TO_TYPE[kind];
+      text = input.caption?.trim() || undefined;
+      content = { type: kind, data: input.data, mimeType: input.mimeType, fileName: input.fileName, caption: text };
+      const media = await this.prisma.media.create({
+        data: { mimeType: input.mimeType, fileName: input.fileName, size: input.data.length, data: new Uint8Array(input.data) },
+      });
+      mediaId = media.id;
+    }
+
+    const message = await this.prisma.message.create({
+      data: { conversationId: conv.id, direction: "OUT", type, text, status: "PENDING", authorId: actor.id, mediaId },
+    });
+
+    // Responder conversa sem dono: ela passa a ser de quem respondeu.
+    if (!conv.assignedToId) await this.assign(conv.id, actor, actor.id);
+
+    let result;
+    try {
+      const { externalId } = await this.sender.send(conv.connectionId, conv.chatJid, content);
+      result = await this.prisma.message.update({ where: { id: message.id }, data: { externalId, status: "SENT" } });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "Falha ao enviar";
+      this.logger.warn({ conversationId: conv.id, messageId: message.id, error }, "falha no envio");
+      result = await this.prisma.message.update({ where: { id: message.id }, data: { status: "FAILED", error } });
+    }
+
+    await this.prisma.conversation.update({
+      where: { id: conv.id },
+      data: { lastMessageAt: new Date(), lastMessagePreview: preview(type, text), unreadCount: 0 },
+    });
+    return result;
+  }
+
+  async addNote(conversationId: string, actor: Actor, text: string) {
+    const conv = await this.loadConversation(conversationId);
+    const t = text.trim();
+    if (!t) throw badRequest("Escreva a nota");
+    return this.prisma.message.create({
+      data: { conversationId: conv.id, direction: "OUT", type: "TEXT", text: t, status: "SENT", isNote: true, authorId: actor.id },
+    });
+  }
+
+  // ---------------------------------------------------------------- organização
+
+  async assign(conversationId: string, actor: Actor, userId: string | null) {
+    const conv = await this.loadConversation(conversationId);
+    if (conv.assignedToId === userId) return conv;
+    let target: { id: string; name: string } | null = null;
+    if (userId) {
+      target = await this.prisma.user.findFirst({ where: { id: userId, active: true }, select: { id: true, name: true } });
+      if (!target) throw badRequest("Atendente não encontrado ou desativado");
+    }
+    const previous = conv.assignedToId
+      ? await this.prisma.user.findUnique({ where: { id: conv.assignedToId }, select: { id: true, name: true } })
+      : null;
+
+    const updated = await this.prisma.conversation.update({
+      where: { id: conv.id },
+      data: { assignedToId: userId },
+    });
+    const type = !userId ? "UNASSIGNED" : previous ? "TRANSFERRED" : "ASSIGNED";
+    await this.event(type, conv.id, actor, {
+      fromId: previous?.id ?? null,
+      fromName: previous?.name ?? null,
+      toId: target?.id ?? null,
+      toName: target?.name ?? null,
+    });
+    return updated;
+  }
+
+  async archive(conversationId: string, actor: Actor) {
+    const conv = await this.loadConversation(conversationId);
+    if (conv.status === "ARCHIVED") return conv;
+    const updated = await this.prisma.conversation.update({
+      where: { id: conv.id },
+      data: { status: "ARCHIVED", unreadCount: 0 },
+    });
+    await this.event("ARCHIVED", conv.id, actor);
+    return updated;
+  }
+
+  async reopen(conversationId: string, actor: Actor) {
+    const conv = await this.loadConversation(conversationId);
+    if (conv.status === "OPEN") return conv;
+    const updated = await this.prisma.conversation.update({ where: { id: conv.id }, data: { status: "OPEN" } });
+    await this.event("REOPENED", conv.id, actor);
+    return updated;
+  }
+
+  async markRead(conversationId: string) {
+    await this.prisma.conversation.updateMany({ where: { id: conversationId }, data: { unreadCount: 0 } });
+  }
+
+  private async event(type: string, conversationId: string, actor: Actor, data?: Record<string, unknown>) {
+    await this.prisma.event.create({
+      data: { type, entity: "conversation", entityId: conversationId, authorId: actor.id, data: { actorName: actor.name, ...data } },
+    });
+  }
+}
+
+export function fileKind(mimeType: string): "image" | "video" | "audio" | "document" {
+  if (/^image\/(jpeg|png|webp)$/.test(mimeType)) return "image";
+  if (mimeType === "video/mp4") return "video";
+  if (mimeType.startsWith("audio/")) return "audio";
+  return "document";
+}

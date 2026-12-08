@@ -7,13 +7,27 @@ import makeWASocket, {
   makeCacheableSignalKeyStore,
   normalizeMessageContent,
   fetchLatestBaileysVersion,
+  downloadMediaMessage,
+  isLidUser,
+  isPnUser,
+  jidNormalizedUser,
+  type AnyMessageContent,
   type WAMessage,
   type WASocket,
 } from "baileys";
 import type { Logger } from "pino";
 import { decideOnClose } from "./close-policy.js";
 import type { PostgresAuthStore } from "./auth-store.js";
-import type { IncomingMessage, ProviderEvents, ProviderState, WhatsAppProvider } from "./provider.js";
+import type {
+  DeliveryStatus,
+  IncomingMessage,
+  OutgoingContent,
+  ProviderEvents,
+  ProviderState,
+  WhatsAppProvider,
+} from "./provider.js";
+
+const MAX_MEDIA_BYTES = 25 * 1024 * 1024;
 
 type WaVersion = [number, number, number];
 let cachedVersion: { version: WaVersion; at: number } | undefined;
@@ -169,15 +183,83 @@ export class BaileysProvider implements WhatsAppProvider {
     });
 
     sock.ev.on("messages.upsert", ({ messages, type }) => {
-      if (type !== "notify") return;
+      if (type !== "notify" && type !== "append") return;
       for (const msg of messages) {
-        const incoming = toIncoming(msg);
-        if (!incoming) continue;
-        void Promise.resolve(this.events.onMessage(incoming)).catch((err) =>
-          this.logger.error({ err, connectionId: this.connectionId }, "falha ao processar mensagem recebida"),
+        void this.handleUpsert(sock, msg);
+      }
+    });
+
+    sock.ev.on("messages.update", (updates) => {
+      for (const { key, update } of updates) {
+        if (!key.fromMe || !key.id || update.status == null) continue;
+        const status = mapAckStatus(update.status);
+        if (!status) continue;
+        void Promise.resolve(this.events.onDeliveryStatus(key.id, status)).catch((err) =>
+          this.logger.error({ err, connectionId: this.connectionId }, "falha ao atualizar status de entrega"),
         );
       }
     });
+  }
+
+  private async handleUpsert(sock: WASocket, msg: WAMessage) {
+    try {
+      const incoming = toIncoming(msg);
+      if (!incoming) return;
+      if (!incoming.phone && isLidUser(incoming.chatJid)) {
+        // Contato com identificador anônimo: tenta descobrir o telefone.
+        const pn = await sock.signalRepository.lidMapping.getPNForLID(incoming.chatJid).catch(() => null);
+        const phone = pn ? phoneFromJid(pn) : undefined;
+        if (phone) incoming.phone = phone;
+      }
+      if (incoming.media) {
+        incoming.media.download = async () => {
+          const buf = (await downloadMediaMessage(
+            msg,
+            "buffer",
+            {},
+            { logger: this.logger, reuploadRequest: sock.updateMediaMessage },
+          )) as Buffer;
+          if (buf.length > MAX_MEDIA_BYTES) throw new Error("arquivo maior que 25 MB");
+          return buf;
+        };
+      }
+      await this.events.onMessage(incoming);
+    } catch (err) {
+      this.logger.error({ err, connectionId: this.connectionId }, "falha ao processar mensagem recebida");
+    }
+  }
+
+  async send(chatJid: string, content: OutgoingContent): Promise<{ externalId: string }> {
+    const sock = this.sock;
+    if (!sock || this.current.status !== "CONNECTED") {
+      throw new Error("O número está desconectado. Peça ao administrador para conectar em Conexões.");
+    }
+    let payload: AnyMessageContent;
+    switch (content.type) {
+      case "text":
+        payload = { text: content.text };
+        break;
+      case "image":
+        payload = { image: content.data, mimetype: content.mimeType, caption: content.caption };
+        break;
+      case "video":
+        payload = { video: content.data, mimetype: content.mimeType, caption: content.caption };
+        break;
+      case "audio":
+        payload = { audio: content.data, mimetype: content.mimeType };
+        break;
+      case "document":
+        payload = {
+          document: content.data,
+          mimetype: content.mimeType,
+          fileName: content.fileName ?? "arquivo",
+          caption: content.caption,
+        };
+        break;
+    }
+    const sent = await sock.sendMessage(chatJid, payload);
+    if (!sent?.key.id) throw new Error("O WhatsApp não confirmou o envio");
+    return { externalId: sent.key.id };
   }
 
   async stop(): Promise<void> {
@@ -209,36 +291,99 @@ export class BaileysProvider implements WhatsAppProvider {
   }
 }
 
+function phoneFromJid(jid: string | null | undefined): string | undefined {
+  if (!jid || !isPnUser(jid)) return undefined;
+  const digits = jidNormalizedUser(jid).split("@")[0];
+  return digits && /^\d{8,15}$/.test(digits) ? digits : undefined;
+}
+
+function mapAckStatus(status: number): DeliveryStatus | undefined {
+  // proto.WebMessageInfo.Status: 0 erro, 1 pendente, 2 servidor, 3 entregue, 4 lida, 5 ouvida
+  if (status === 0) return "FAILED";
+  if (status === 2) return "SENT";
+  if (status === 3) return "DELIVERED";
+  if (status >= 4) return "READ";
+  return undefined;
+}
+
+const TYPE_MAP: Record<string, IncomingMessage["type"]> = {
+  conversation: "text",
+  extendedTextMessage: "text",
+  imageMessage: "image",
+  audioMessage: "audio",
+  videoMessage: "video",
+  documentMessage: "document",
+  documentWithCaptionMessage: "document",
+  stickerMessage: "sticker",
+};
+
 /** Converte a mensagem do Baileys para o formato do sistema. Ignora grupos, status e mensagens de controle. */
 export function toIncoming(msg: WAMessage): IncomingMessage | null {
-  const chatId = msg.key.remoteJid;
+  const chatJid = msg.key.remoteJid;
   const externalId = msg.key.id;
-  if (!chatId || !externalId) return null;
-  if (isJidGroup(chatId) || isJidBroadcast(chatId) || isJidStatusBroadcast(chatId)) return null;
+  if (!chatJid || !externalId) return null;
+  if (isJidGroup(chatJid) || isJidBroadcast(chatJid) || isJidStatusBroadcast(chatJid)) return null;
+  if (chatJid.endsWith("@newsletter")) return null;
 
   const content = normalizeMessageContent(msg.message);
   const kind = getContentType(content);
-  if (!kind || kind === "protocolMessage" || kind === "senderKeyDistributionMessage" || kind === "reactionMessage") {
+  if (!content || !kind || kind === "protocolMessage" || kind === "senderKeyDistributionMessage" || kind === "reactionMessage") {
     return null;
   }
 
-  const typeMap: Record<string, IncomingMessage["type"]> = {
-    conversation: "text",
-    extendedTextMessage: "text",
-    imageMessage: "image",
-    audioMessage: "audio",
-    videoMessage: "video",
-    documentMessage: "document",
-    documentWithCaptionMessage: "document",
-    stickerMessage: "sticker",
-  };
+  const type = TYPE_MAP[kind] ?? "other";
+  let text: string | undefined;
+  let media: IncomingMessage["media"];
+  const inner = content.documentWithCaptionMessage?.message?.documentMessage;
+  switch (kind) {
+    case "conversation":
+      text = content.conversation ?? undefined;
+      break;
+    case "extendedTextMessage":
+      text = content.extendedTextMessage?.text ?? undefined;
+      break;
+    case "imageMessage":
+      text = content.imageMessage?.caption ?? undefined;
+      media = { mimeType: content.imageMessage?.mimetype ?? "image/jpeg", download: notReady };
+      break;
+    case "videoMessage":
+      text = content.videoMessage?.caption ?? undefined;
+      media = { mimeType: content.videoMessage?.mimetype ?? "video/mp4", download: notReady };
+      break;
+    case "audioMessage":
+      media = { mimeType: content.audioMessage?.mimetype ?? "audio/ogg", download: notReady };
+      break;
+    case "stickerMessage":
+      media = { mimeType: content.stickerMessage?.mimetype ?? "image/webp", download: notReady };
+      break;
+    case "documentMessage":
+    case "documentWithCaptionMessage": {
+      const doc = inner ?? content.documentMessage;
+      text = doc?.caption ?? undefined;
+      media = {
+        mimeType: doc?.mimetype ?? "application/octet-stream",
+        fileName: doc?.fileName ?? undefined,
+        download: notReady,
+      };
+      break;
+    }
+  }
 
   const ts = Number(msg.messageTimestamp ?? 0);
+  const fromMe = !!msg.key.fromMe;
   return {
     externalId,
-    chatId,
-    fromMe: !!msg.key.fromMe,
+    chatJid: jidNormalizedUser(chatJid),
+    phone: phoneFromJid(chatJid) ?? phoneFromJid(msg.key.remoteJidAlt),
+    pushName: !fromMe && msg.pushName ? msg.pushName : undefined,
+    fromMe,
     timestamp: ts > 0 ? new Date(ts * 1000) : new Date(),
-    type: typeMap[kind] ?? "other",
+    type,
+    text,
+    media,
   };
 }
+
+const notReady = async (): Promise<Buffer> => {
+  throw new Error("download indisponível");
+};

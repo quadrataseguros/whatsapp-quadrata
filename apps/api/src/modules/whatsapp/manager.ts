@@ -4,7 +4,14 @@ import type { Encryptor } from "../../lib/crypto.js";
 import { badRequest, conflict, notFound } from "../../lib/errors.js";
 import { PostgresAuthStore } from "./auth-store.js";
 import { BaileysProvider } from "./baileys-provider.js";
-import type { IncomingMessage, ProviderFactory, ProviderState, WhatsAppProvider } from "./provider.js";
+import type {
+  DeliveryStatus,
+  IncomingMessage,
+  OutgoingContent,
+  ProviderFactory,
+  ProviderState,
+  WhatsAppProvider,
+} from "./provider.js";
 import { RunnerLock } from "./runner-lock.js";
 
 const LOCK_RETRY_MS = 5_000;
@@ -19,8 +26,10 @@ export class WhatsAppManager {
   private readonly factory: ProviderFactory;
   private lockTimer: NodeJS.Timeout | undefined;
   private shuttingDown = false;
-  /** Para o passo 3: quem vai tratar as mensagens recebidas. */
-  messageHandler: ((connectionId: string, msg: IncomingMessage) => Promise<void>) | undefined;
+  /** Quem grava as mensagens recebidas (a caixa de conversas). */
+  messageHandler: ((connectionId: string, msg: IncomingMessage) => Promise<unknown>) | undefined;
+  /** Quem atualiza os tiques de entrega e leitura. */
+  deliveryHandler: ((externalId: string, status: DeliveryStatus) => Promise<unknown>) | undefined;
 
   constructor(
     private readonly prisma: PrismaClient,
@@ -89,6 +98,9 @@ export class WhatsAppManager {
       provider = this.factory(connectionId, {
         onState: (state) => this.saveState(connectionId, state),
         onMessage: (msg) => this.handleMessage(connectionId, msg),
+        onDeliveryStatus: async (externalId, status) => {
+          if (this.deliveryHandler) await this.deliveryHandler(externalId, status);
+        },
       });
       this.providers.set(connectionId, provider);
     }
@@ -110,13 +122,21 @@ export class WhatsAppManager {
 
   private async handleMessage(connectionId: string, msg: IncomingMessage) {
     // Nunca registrar o conteúdo nem o número do cliente em log.
-    this.logger.info({ connectionId, type: msg.type, fromMe: msg.fromMe }, "mensagem recebida");
+    this.logger.debug({ connectionId, type: msg.type, fromMe: msg.fromMe }, "mensagem recebida");
     if (this.messageHandler) await this.messageHandler(connectionId, msg);
   }
 
   /** Estado em memória (inclui o QR Code, que nunca vai para o banco). */
   runtimeState(connectionId: string): ProviderState | undefined {
     return this.providers.get(connectionId)?.state;
+  }
+
+  async send(connectionId: string, chatJid: string, content: OutgoingContent) {
+    const provider = this.providers.get(connectionId);
+    if (!provider || provider.state.status !== "CONNECTED") {
+      throw new Error("O número está desconectado. Peça ao administrador para conectar em Conexões.");
+    }
+    return provider.send(chatJid, content);
   }
 
   async connect(connectionId: string) {

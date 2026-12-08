@@ -105,3 +105,80 @@ export interface PublicConnection {
   /** Imagem do QR Code (data URL), só quando status = QR_PENDING. */
   qr: string | null;
 }
+
+// ---------------------------------------------------------------------------
+// Caixa de conversas
+
+export const CONVERSATION_FILTERS = ["mine", "unassigned", "all", "archived"] as const;
+export type ConversationFilter = (typeof CONVERSATION_FILTERS)[number];
+
+export const CONVERSATION_FILTER_LABELS: Record<ConversationFilter, string> = {
+  mine: "Minhas",
+  unassigned: "Não atribuídas",
+  all: "Todas",
+  archived: "Arquivadas",
+};
+
+export interface PersonRef {
+  id: string;
+  name: string;
+}
+
+export interface ConversationListItem {
+  id: string;
+  status: "OPEN" | "ARCHIVED";
+  contact: { id: string; displayName: string; phone: string | null; name: string | null; pushName: string | null };
+  connection: { id: string; name: string };
+  assignedTo: PersonRef | null;
+  unreadCount: number;
+  lastMessageAt: string;
+  lastMessagePreview: string | null;
+}
+
+export type MessageType = "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "STICKER" | "OTHER";
+export type MessageStatus = "RECEIVED" | "PENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED";
+
+export interface ChatMessage {
+  id: string;
+  direction: "IN" | "OUT";
+  type: MessageType;
+  text: string | null;
+  status: MessageStatus;
+  isNote: boolean;
+  author: PersonRef | null;
+  media: { id: string; mimeType: string; fileName: string | null; size: number } | null;
+  error: string | null;
+  createdAt: string;
+}
+
+export interface ConversationEvent {
+  id: string;
+  type: "ASSIGNED" | "TRANSFERRED" | "UNASSIGNED" | "ARCHIVED" | "REOPENED" | string;
+  actorName: string | null;
+  fromName: string | null;
+  toName: string | null;
+  createdAt: string;
+}
+
+export const sendTextSchema = z.object({
+  text: z.string().trim().min(1, { message: "Escreva uma mensagem" }).max(4096, { message: "Mensagem muito longa" }),
+});
+
+export const noteSchema = z.object({
+  text: z.string().trim().min(1, { message: "Escreva a nota" }).max(4096, { message: "Nota muito longa" }),
+});
+
+export const assignSchema = z.object({
+  userId: z.uuid({ message: "Atendente inválido" }).nullable(),
+});
+
+export const updateContactSchema = z.object({
+  name: z.string().trim().max(100, { message: "Nome muito longo" }).nullable(),
+});
+
+/** Formata telefone E.164 brasileiro para exibição. */
+export function formatPhone(e164: string | null | undefined): string | null {
+  if (!e164) return null;
+  const m = e164.match(/^55(\d{2})(\d{4,5})(\d{4})$/);
+  return m ? `+55 ${m[1]} ${m[2]}-${m[3]}` : `+${e164}`;
+}

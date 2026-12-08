@@ -25,6 +25,10 @@ model User {
   active       Boolean  @default(true)
   // Incrementado ao trocar senha ou desativar: invalida sessões abertas.
   tokenVersion Int      @default(0) @map("token_version")
+
+  assignedConversations Conversation[] @relation("assignee")
+  messages              Message[]
+  events                Event[]
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -53,7 +57,8 @@ model Connection {
   createdAt   DateTime         @default(now()) @map("created_at")
   updatedAt   DateTime         @updatedAt @map("updated_at")
 
-  authEntries WhatsAppAuth[]
+  authEntries   WhatsAppAuth[]
+  conversations Conversation[]
 
   @@map("connections")
 }
@@ -69,4 +74,138 @@ model WhatsAppAuth {
 
   @@id([connectionId, key])
   @@map("whatsapp_auth")
+}
+
+// ---------------------------------------------------------------------------
+// Etapa 3: caixa de conversas compartilhada
+
+model Contact {
+  id        String   @id @default(uuid())
+  /// Identificador estável no WhatsApp: o telefone (E.164 sem "+") quando conhecido;
+  /// senão o identificador anônimo (@lid) que o WhatsApp usa para alguns contatos.
+  waId      String   @unique @map("wa_id")
+  /// Telefone E.164 sem "+", quando o WhatsApp informa.
+  phone     String?
+  /// Nome que a pessoa usa no WhatsApp.
+  pushName  String?  @map("push_name")
+  /// Nome definido pela equipe (tem prioridade na tela).
+  name      String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  conversations Conversation[]
+
+  @@index([phone])
+  @@map("contacts")
+}
+
+enum ConversationStatus {
+  OPEN
+  ARCHIVED
+}
+
+model Conversation {
+  id                 String             @id @default(uuid())
+  connectionId       String             @map("connection_id")
+  contactId          String             @map("contact_id")
+  /// Endereço para responder (JID usado na última mensagem do cliente).
+  chatJid            String             @map("chat_jid")
+  status             ConversationStatus @default(OPEN)
+  assignedToId       String?            @map("assigned_to_id")
+  unreadCount        Int                @default(0) @map("unread_count")
+  lastMessageAt      DateTime           @default(now()) @map("last_message_at")
+  lastIncomingAt     DateTime?          @map("last_incoming_at")
+  lastMessagePreview String?            @map("last_message_preview")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  connection Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  contact    Contact    @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  assignedTo User?      @relation("assignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  messages   Message[]
+
+  @@unique([connectionId, contactId])
+  @@index([status, assignedToId, lastMessageAt])
+  @@index([lastMessageAt])
+  @@map("conversations")
+}
+
+enum MessageDirection {
+  IN
+  OUT
+}
+
+enum MessageType {
+  TEXT
+  IMAGE
+  AUDIO
+  VIDEO
+  DOCUMENT
+  STICKER
+  OTHER
+}
+
+enum MessageStatus {
+  RECEIVED // mensagem do cliente
+  PENDING // enviando
+  SENT // ✓
+  DELIVERED // ✓✓
+  READ // ✓✓ azul
+  FAILED
+}
+
+model Message {
+  id             String           @id @default(uuid())
+  conversationId String           @map("conversation_id")
+  direction      MessageDirection
+  type           MessageType
+  text           String?
+  /// Id da mensagem no WhatsApp: impede gravar a mesma mensagem duas vezes.
+  externalId     String?          @unique @map("external_id")
+  status         MessageStatus
+  /// Atendente que enviou (vazio = cliente, ou enviada pelo celular).
+  authorId       String?          @map("author_id")
+  /// Nota interna: só a equipe vê, nunca vai para o cliente.
+  isNote         Boolean          @default(false) @map("is_note")
+  mediaId        String?          @unique @map("media_id")
+  error          String?
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  author       User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  media        Media?       @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+/// Arquivos de mídia (fotos, áudios, documentos). Guardados no banco para
+/// sobreviver aos deploys do Render.
+model Media {
+  id        String   @id @default(uuid())
+  mimeType  String   @map("mime_type")
+  fileName  String?  @map("file_name")
+  size      Int
+  data      Bytes
+  createdAt DateTime @default(now()) @map("created_at")
+
+  message Message?
+
+  @@map("media")
+}
+
+/// Histórico de ações relevantes (atribuição, transferência, arquivamento...).
+model Event {
+  id        String   @id @default(uuid())
+  type      String
+  entity    String
+  entityId  String   @map("entity_id")
+  authorId  String?  @map("author_id")
+  data      Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  author User? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId, createdAt])
+  @@map("events")
 }

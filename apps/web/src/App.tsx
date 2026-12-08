@@ -24,6 +24,7 @@ export function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route index element={<InboxPage />} />
+        <Route path="conversas/:id" element={<InboxPage />} />
         <Route path="atendentes" element={user.role === "ADMIN" ? <UsersPage /> : <Navigate to="/" replace />} />
         <Route path="conexoes" element={user.role === "ADMIN" ? <ConnectionsPage /> : <Navigate to="/" replace />} />
         <Route path="minha-conta" element={<AccountPage />} />

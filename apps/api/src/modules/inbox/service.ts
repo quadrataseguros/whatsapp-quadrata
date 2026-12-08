@@ -187,13 +187,13 @@ export class InboxService {
     if (input.type === "text") {
       text = input.text.trim();
       if (!text) throw badRequest("Escreva uma mensagem");
-      content = { type: "text", text };
+      content = { type: "text", text: signed(actor.name, text) };
       type = "TEXT";
     } else {
       const kind = fileKind(input.mimeType);
       type = KIND_TO_TYPE[kind];
       text = input.caption?.trim() || undefined;
-      content = { type: kind, data: input.data, mimeType: input.mimeType, fileName: input.fileName, caption: text };
+      content = { type: kind, data: input.data, mimeType: input.mimeType, fileName: input.fileName, caption: signed(actor.name, text) };
       const media = await this.prisma.media.create({
         data: { mimeType: input.mimeType, fileName: input.fileName, size: input.data.length, data: new Uint8Array(input.data) },
       });
@@ -289,6 +289,17 @@ export class InboxService {
       data: { type, entity: "conversation", entityId: conversationId, authorId: actor.id, data: { actorName: actor.name, ...data } },
     });
   }
+}
+
+/**
+ * Assinatura do atendente: o cliente recebe o nome em negrito na primeira
+ * linha e a mensagem embaixo. No histórico do sistema a mensagem fica sem a
+ * assinatura, porque o nome já aparece no balão.
+ */
+export function signed(name: string, text?: string): string {
+  const clean = name.replace(/[*_~`]/g, "").trim();
+  if (!clean) return text ?? "";
+  return text ? `*${clean}*\n${text}` : `*${clean}*`;
 }
 
 export function fileKind(mimeType: string): "image" | "video" | "audio" | "document" {

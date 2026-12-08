@@ -44,6 +44,7 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - Contatos criados automaticamente com o nome do WhatsApp; a equipe pode renomear.
 - Envio de texto, imagem, áudio, vídeo e documento (até 16 MB), com os tiques de enviada, entregue e lida. Se o número estiver desconectado, a mensagem aparece como "não enviada" com o motivo.
 - **Assumir**, **Transferir** e **Arquivar**; responder uma conversa sem dono faz ela ser sua. Cliente que escreve numa conversa arquivada reabre a conversa.
+- **Assinatura do atendente:** o cliente recebe o nome de quem respondeu em negrito na primeira linha e a mensagem embaixo (também nas legendas de fotos e documentos). O nome usado é o cadastrado em Atendentes.
 - **Notas internas** (amarelas), só para a equipe.
 - Histórico de atribuições, transferências e arquivamentos dentro da conversa.
 - Mídias recebidas são baixadas na chegada e guardadas no banco. Arquivos de tipos perigosos (HTML etc.) são sempre baixados, nunca abertos no navegador.

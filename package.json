@@ -1,0 +1,17 @@
+{
+  "name": "whatsapp-quadrata",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": ["packages/*", "apps/*"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "dev": "npm run dev --workspace=@wq/api & npm run dev --workspace=@wq/web",
+    "build": "npm run build --workspace=@wq/api && npm run build --workspace=@wq/web",
+    "start": "npm run start --workspace=@wq/api",
+    "test": "npm run test --workspace=@wq/api",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:migrate": "npm run db:migrate --workspace=@wq/api",
+    "db:deploy": "npm run db:deploy --workspace=@wq/api"
+  }
+}

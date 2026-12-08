@@ -1,0 +1,32 @@
+import { Navigate, Route, Routes } from "react-router";
+import { useAuth } from "./lib/auth";
+import { Layout } from "./components/Layout";
+import { LoginPage } from "./pages/LoginPage";
+import { InboxPage } from "./pages/InboxPage";
+import { UsersPage } from "./pages/UsersPage";
+import { AccountPage } from "./pages/AccountPage";
+
+export function App() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <div className="flex h-screen items-center justify-center text-slate-500">Carregando…</div>;
+  }
+  if (!user) {
+    return (
+      <Routes>
+        <Route path="*" element={<LoginPage />} />
+      </Routes>
+    );
+  }
+  return (
+    <Routes>
+      <Route element={<Layout />}>
+        <Route index element={<InboxPage />} />
+        <Route path="atendentes" element={user.role === "ADMIN" ? <UsersPage /> : <Navigate to="/" replace />} />
+        <Route path="minha-conta" element={<AccountPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}

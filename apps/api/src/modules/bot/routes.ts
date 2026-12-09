@@ -146,6 +146,11 @@ export async function botRoutes(app: FastifyInstance) {
     return { config };
   });
 
+  app.delete("/bot", async (req) => {
+    requireAdmin(req);
+    return { config: await bot.resetConfig() };
+  });
+
   app.put<{ Params: { id: string } }>("/bot/numbers/:id", async (req) => {
     requireAdmin(req);
     const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);

@@ -206,6 +206,14 @@ describe("configuração", () => {
     expect((await conversation()).department?.name).toBe("SEGURO NOVO");
   });
 
+  it("restaurar volta aos textos padrão, com o link do app", async () => {
+    await req("PUT", "/bot", { welcome: "Menu novo", options: [] });
+    const restored = (await req("DELETE", "/bot")).json().config;
+    expect(restored.welcome).toContain("https://app.quadratadigital.com.br/app");
+    expect(restored.options).toHaveLength(7);
+    expect((await req("DELETE", "/bot", undefined, agent.cookie)).statusCode).toBe(403);
+  });
+
   it("expediente editado muda a decisão do robô", async () => {
     ctx.app.bot.now = () => DAY;
     const hours = structuredClone(DEFAULT_BUSINESS_HOURS);

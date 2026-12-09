@@ -7,6 +7,7 @@ import {
   type ConversationEvent,
   type ConversationListItem,
   type PersonRef,
+  type Department,
 } from "@wq/shared";
 import { api, apiUpload } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -23,6 +24,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [events, setEvents] = useState<ConversationEvent[]>([]);
   const [team, setTeam] = useState<PersonRef[]>([]);
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [error, setError] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -64,6 +66,12 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
     const t = setInterval(() => void load(), 3000);
     return () => clearInterval(t);
   }, [load]);
+
+  useEffect(() => {
+    api<{ departments: Department[] }>("/departments")
+      .then((r) => setDepartments(r.departments))
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     api<{ users: PersonRef[] }>("/team")
@@ -133,6 +141,21 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
           >
             Ficha do contato
           </button>
+          <select
+            value={conv.department?.id ?? ""}
+            onChange={(e) => void act("department", { departmentId: e.target.value || null })}
+            className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+            title="Departamento"
+          >
+            <option value="">Sem departamento</option>
+            {departments
+              .filter((d) => d.active || d.id === conv.department?.id)
+              .map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name}
+                </option>
+              ))}
+          </select>
           {!mine && (
             <button
               onClick={() => void act("assign", { userId: user!.id })}
@@ -222,6 +245,9 @@ function EventLine({ e }: { e: ConversationEvent }) {
     UNASSIGNED: `${who} deixou a conversa sem atendente`,
     ARCHIVED: `${who} arquivou a conversa`,
     REOPENED: `${who} reabriu a conversa`,
+    DEPARTMENT_CHANGED: e.toName
+      ? `${who} mudou o departamento para ${e.toName}`
+      : `${who} tirou a conversa do departamento ${e.fromName ?? ""}`,
   }[e.type] ?? e.type;
   return (
     <div className="text-center text-xs text-slate-500">
@@ -241,7 +267,9 @@ function Bubble({ m }: { m: ChatMessage }) {
   const out = m.direction === "OUT";
   const style = m.isNote
     ? "bg-amber-100 border border-amber-300"
-    : out
+    : m.isBot
+      ? "bg-sky-50 border border-sky-200"
+      : out
       ? "bg-emerald-100"
       : "bg-white";
   return (
@@ -249,7 +277,7 @@ function Bubble({ m }: { m: ChatMessage }) {
       <div className={`max-w-[70%] rounded-lg px-3 py-2 text-sm shadow-sm ${style}`}>
         {m.isNote && <div className="mb-1 text-xs font-semibold text-amber-800">Nota interna · {m.author?.name}</div>}
         {!m.isNote && out && (
-          <div className="mb-1 text-xs font-medium text-emerald-800">{m.author?.name ?? "Pelo celular"}</div>
+          <div className="mb-1 text-xs font-medium text-emerald-800">{m.isBot ? "🤖 Robô" : (m.author?.name ?? "Pelo celular")}</div>
         )}
         <MediaBlock m={m} />
         {m.text && <div className="whitespace-pre-wrap break-words">{m.text}</div>}

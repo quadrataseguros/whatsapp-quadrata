@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import {
   assignSchema,
   CONVERSATION_FILTERS,
+  conversationDepartmentSchema,
   formatPhone,
   noteSchema,
   sendTextSchema,
@@ -19,6 +20,7 @@ const conversationInclude = {
   contact: true,
   connection: { select: { id: true, name: true } },
   assignedTo: { select: { id: true, name: true } },
+  department: { select: { id: true, name: true } },
 } as const;
 
 type ConversationRow = {
@@ -30,6 +32,7 @@ type ConversationRow = {
   contact: { id: string; name: string | null; pushName: string | null; phone: string | null; avatarMediaId: string | null };
   connection: { id: string; name: string };
   assignedTo: { id: string; name: string } | null;
+  department?: { id: string; name: string } | null;
 };
 
 export function toListItem(c: ConversationRow): ConversationListItem {
@@ -46,6 +49,7 @@ export function toListItem(c: ConversationRow): ConversationListItem {
     },
     connection: c.connection,
     assignedTo: c.assignedTo,
+    department: c.department ?? null,
     unreadCount: c.unreadCount,
     lastMessageAt: c.lastMessageAt.toISOString(),
     lastMessagePreview: c.lastMessagePreview,
@@ -59,6 +63,7 @@ type MessageRow = {
   text: string | null;
   status: ChatMessage["status"];
   isNote: boolean;
+  isBot: boolean;
   error: string | null;
   createdAt: Date;
   author: { id: string; name: string } | null;
@@ -73,6 +78,7 @@ function toChatMessage(m: MessageRow): ChatMessage {
     text: m.text,
     status: m.status,
     isNote: m.isNote,
+    isBot: m.isBot,
     author: m.author,
     media: m.media,
     error: m.error,
@@ -101,7 +107,7 @@ export async function inboxRoutes(app: FastifyInstance) {
     return toListItem(c);
   }
 
-  app.get<{ Querystring: { filter?: string; q?: string } }>("/conversations", async (req) => {
+  app.get<{ Querystring: { filter?: string; q?: string; department?: string } }>("/conversations", async (req) => {
     const filter = (CONVERSATION_FILTERS as readonly string[]).includes(req.query.filter ?? "")
       ? (req.query.filter as ConversationFilter)
       : "all";
@@ -129,7 +135,7 @@ export async function inboxRoutes(app: FastifyInstance) {
 
     const [rows, mine, unassigned, all] = await Promise.all([
       prisma.conversation.findMany({
-        where: { ...byFilter, ...search },
+        where: { ...byFilter, ...search, ...(req.query.department ? { departmentId: req.query.department } : {}) },
         include: conversationInclude,
         orderBy: { lastMessageAt: "desc" },
         take: 200,
@@ -226,6 +232,12 @@ export async function inboxRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string } }>("/conversations/:id/assign", async (req) => {
     const { userId } = assignSchema.parse(req.body);
     await inbox.assign(req.params.id, actor(req), userId);
+    return { conversation: await loadItem(req.params.id) };
+  });
+
+  app.post<{ Params: { id: string } }>("/conversations/:id/department", async (req) => {
+    const { departmentId } = conversationDepartmentSchema.parse(req.body);
+    await inbox.setDepartment(req.params.id, actor(req), departmentId);
     return { conversation: await loadItem(req.params.id) };
   });
 

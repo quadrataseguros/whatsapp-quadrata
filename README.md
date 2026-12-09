@@ -10,7 +10,8 @@ Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 | 1. Base e atendentes | Monorepo, banco, login, perfis, cadastro de atendentes, deploy no Render | ✅ pronta |
 | 2. Conexão por QR Code | Conectar o número, status, reconexão, sessão salva no banco | ✅ pronta |
 | 3. Inbox compartilhada | Receber e enviar mensagens, atribuir e transferir conversas | ✅ pronta |
-| 4. Completar o MVP | Contatos, tags, opt-in, funil Kanban, notificações, histórico | ✅ pronta (aguardando validação) |
+| 4. Completar o MVP | Contatos, tags, opt-in, funil Kanban, notificações, histórico | ✅ pronta |
+| 5. Robô de triagem | Departamentos, expediente, feriados e menu automático fora do horário | ✅ pronta (aguardando validação) |
 
 ### O que a etapa 1 entrega
 - Login com e-mail e senha (sessão em cookie httpOnly de 12 horas).
@@ -77,6 +78,24 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 4. Na ficha, **+ Novo negócio**. Vá em **Funil** e arraste o cartão para "Em cotação". Abra o cartão: o histórico mostra a mudança.
 5. Com o painel aberto em outra aba, mande uma mensagem de outro celular: toca o bipe e o título da aba mostra "(1)".
 6. Em **Exportar dados (JSON)**, confira o arquivo baixado.
+
+### O que a etapa 5 entrega
+- **Departamentos** iguais aos do Digisac (RECEPÇÃO / TRIAGEM é o padrão). Toda conversa nova cai no padrão; o departamento aparece na lista, filtra a caixa de conversas e pode ser trocado no cabeçalho da conversa (com registro no histórico).
+- **Expediente e feriados** (tela **Robô e horários**, só administrador): seg a sex, 8h30 às 17h30, editável. Feriados nacionais de dez/2026 a dez/2027 já cadastrados, incluindo Carnaval, Dia do Trabalho e Corpus Christi.
+- **Robô de triagem**, ligado por número. Fora do expediente ou em feriado:
+  - Na primeira mensagem (ou depois de 12 horas sem o cliente escrever), ou quando o cliente digita 0, "menu" ou "voltar", manda as boas-vindas com o menu.
+  - Entende a opção por número, emoji (1️⃣) ou palavra ("guincho", "boleto", "renovação"); número só vale sozinho, para não confundir com placa ou ano.
+  - Responde, aplica a tag (Lead - Auto, Lead - Saúde…) e muda o departamento. A conversa continua sem atendente, esperando a equipe.
+  - Não responde conversa que já tem atendente, não manda o menu duas vezes no mesmo minuto e ignora mensagens enviadas pelo próprio celular.
+  - As mensagens do robô aparecem em azul, marcadas "🤖 Robô", sem assinatura de atendente.
+- Textos, palavras, tags e departamentos de cada opção são editáveis na tela. Os textos padrão foram escritos a partir do mapeamento do Digisac; troque pelos textos oficiais quando quiser.
+
+#### Como testar a etapa 5
+1. **Robô e horários > Robô de triagem**: marque o número Digital em "Ligado em".
+2. Em **Expediente e feriados**, desmarque o dia de hoje e salve (o selo mostra "fora do expediente").
+3. De outro celular, mande "Oi": chega o menu. Responda "1": chega o pedido de dados, a conversa vai para SEGURO NOVO e o contato ganha a tag Lead - Auto.
+4. Mande "menu": o menu volta. Assuma a conversa e mande "2": o robô não responde mais.
+5. Marque o dia de novo e salve para voltar ao normal.
 
 ## Estrutura
 

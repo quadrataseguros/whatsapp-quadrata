@@ -56,6 +56,8 @@ model Connection {
   status      ConnectionStatus @default(DISCONNECTED)
   lastError   String?          @map("last_error")
   connectedAt DateTime?        @map("connected_at")
+  /// Robô de triagem ligado neste número.
+  botEnabled  Boolean          @default(false) @map("bot_enabled")
   createdAt   DateTime         @default(now()) @map("created_at")
   updatedAt   DateTime         @updatedAt @map("updated_at")
 
@@ -130,12 +132,16 @@ model Conversation {
   lastMessageAt      DateTime           @default(now()) @map("last_message_at")
   lastIncomingAt     DateTime?          @map("last_incoming_at")
   lastMessagePreview String?            @map("last_message_preview")
+  departmentId       String?            @map("department_id")
+  /// Última vez que o robô mandou o menu (evita repetir em sequência).
+  botMenuAt          DateTime?          @map("bot_menu_at")
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
 
   connection Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
   contact    Contact    @relation(fields: [contactId], references: [id], onDelete: Cascade)
   assignedTo User?      @relation("assignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   messages   Message[]
 
   @@unique([connectionId, contactId])
@@ -181,6 +187,8 @@ model Message {
   authorId       String?          @map("author_id")
   /// Nota interna: só a equipe vê, nunca vai para o cliente.
   isNote         Boolean          @default(false) @map("is_note")
+  /// Enviada pelo robô de triagem.
+  isBot          Boolean          @default(false) @map("is_bot")
   mediaId        String?          @unique @map("media_id")
   error          String?
   createdAt      DateTime         @default(now()) @map("created_at")
@@ -295,4 +303,36 @@ model Deal {
   @@index([stageId, position])
   @@index([contactId])
   @@map("deals")
+}
+
+// ---------------------------------------------------------------------------
+// Etapa 5: departamentos, expediente, feriados e robô
+
+model Department {
+  id            String         @id @default(uuid())
+  name          String         @unique
+  /// Departamento de quem chega sem passar pelo robô.
+  isDefault     Boolean        @default(false) @map("is_default")
+  active        Boolean        @default(true)
+  createdAt     DateTime       @default(now()) @map("created_at")
+  conversations Conversation[]
+
+  @@map("departments")
+}
+
+model Holiday {
+  id   String   @id @default(uuid())
+  date DateTime @unique @db.Date
+  name String
+
+  @@map("holidays")
+}
+
+/// Configurações gerais em JSON (expediente, textos do robô).
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
 }

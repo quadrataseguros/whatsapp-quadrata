@@ -33,6 +33,9 @@ export function Layout() {
               <NavLink to="/atendentes" className={link}>
                 Atendentes
               </NavLink>
+              <NavLink to="/robo" className={link}>
+                Robô e horários
+              </NavLink>
             </>
           )}
           <NavLink to="/respostas-rapidas" className={link}>

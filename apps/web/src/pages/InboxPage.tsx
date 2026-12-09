@@ -5,6 +5,7 @@ import {
   CONVERSATION_FILTERS,
   type ConversationFilter,
   type ConversationListItem,
+  type Department,
 } from "@wq/shared";
 import { api } from "../lib/api";
 import { formatListTime } from "../lib/format";
@@ -19,6 +20,8 @@ export function InboxPage() {
     () => (localStorage.getItem("inbox.filter") as ConversationFilter) || "all",
   );
   const [q, setQ] = useState("");
+  const [department, setDepartment] = useState(() => localStorage.getItem("inbox.department") ?? "");
+  const [departments, setDepartments] = useState<Department[]>([]);
   const [items, setItems] = useState<ConversationListItem[]>([]);
   const [counts, setCounts] = useState<Counts | null>(null);
   const [loading, setLoading] = useState(true);
@@ -28,6 +31,7 @@ export function InboxPage() {
     try {
       const params = new URLSearchParams({ filter });
       if (q.trim()) params.set("q", q.trim());
+      if (department) params.set("department", department);
       const r = await api<{ conversations: ConversationListItem[]; counts: Counts }>(`/conversations?${params}`);
       setItems(r.conversations);
       setCounts(r.counts);
@@ -37,11 +41,18 @@ export function InboxPage() {
     } finally {
       setLoading(false);
     }
-  }, [filter, q]);
+  }, [filter, q, department]);
 
   useEffect(() => {
     localStorage.setItem("inbox.filter", filter);
-  }, [filter]);
+    localStorage.setItem("inbox.department", department);
+  }, [filter, department]);
+
+  useEffect(() => {
+    api<{ departments: Department[] }>("/departments")
+      .then((r) => setDepartments(r.departments))
+      .catch(() => undefined);
+  }, []);
 
   // Atualiza a lista a cada 3 segundos.
   useEffect(() => {
@@ -63,6 +74,18 @@ export function InboxPage() {
             placeholder="Buscar por nome ou número"
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
           />
+          <select
+            value={department}
+            onChange={(e) => setDepartment(e.target.value)}
+            className="mt-2 w-full rounded-md border border-slate-300 bg-white px-2 py-1.5 text-sm"
+          >
+            <option value="">Todos os departamentos</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
           <div className="mt-3 flex flex-wrap gap-1">
             {CONVERSATION_FILTERS.map((f) => {
               const n = f === "archived" ? null : counts?.[f];
@@ -110,7 +133,8 @@ export function InboxPage() {
                 )}
               </div>
               <div className="mt-1 text-xs text-slate-400">
-                {c.assignedTo ? `Com ${c.assignedTo.name}` : "Não atribuída"} · {c.connection.name}
+                {c.assignedTo ? `Com ${c.assignedTo.name}` : "Não atribuída"}
+                {c.department ? ` · ${c.department.name}` : ""} · {c.connection.name}
               </div>
               </div>
             </Link>

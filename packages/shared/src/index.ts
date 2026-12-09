@@ -138,6 +138,7 @@ export interface ConversationListItem {
   };
   connection: { id: string; name: string };
   assignedTo: PersonRef | null;
+  department: { id: string; name: string } | null;
   unreadCount: number;
   lastMessageAt: string;
   lastMessagePreview: string | null;
@@ -153,6 +154,8 @@ export interface ChatMessage {
   text: string | null;
   status: MessageStatus;
   isNote: boolean;
+  /** Enviada pelo robô de triagem. */
+  isBot: boolean;
   author: PersonRef | null;
   media: { id: string; mimeType: string; fileName: string | null; size: number } | null;
   error: string | null;
@@ -394,3 +397,111 @@ export interface DealEvent {
   toStage: string | null;
   createdAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Departamentos, expediente e robô de triagem
+
+export interface Department {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  active: boolean;
+}
+
+export const departmentSchema = z.object({
+  name: z.string().trim().min(2, { message: "Informe o nome do departamento" }).max(60, { message: "Nome muito longo" }),
+  active: z.boolean().optional(),
+  isDefault: z.boolean().optional(),
+});
+
+export const conversationDepartmentSchema = z.object({ departmentId: z.guid().nullable() });
+
+export const WEEKDAY_LABELS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"] as const;
+
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, { message: "Use o formato 08:30" });
+
+export const businessHoursSchema = z.object({
+  /** Um item por dia da semana (0 = domingo). Sem "open" = fechado. */
+  days: z
+    .array(
+      z
+        .object({ open: hhmm.nullable(), close: hhmm.nullable() })
+        .refine((d) => (d.open === null) === (d.close === null) && (!d.open || d.open < d.close!), {
+          message: "Abertura precisa ser antes do fechamento",
+        }),
+    )
+    .length(7),
+});
+export type BusinessHours = z.infer<typeof businessHoursSchema>;
+
+export const DEFAULT_BUSINESS_HOURS: BusinessHours = {
+  days: [
+    { open: null, close: null },
+    { open: "08:30", close: "17:30" },
+    { open: "08:30", close: "17:30" },
+    { open: "08:30", close: "17:30" },
+    { open: "08:30", close: "17:30" },
+    { open: "08:30", close: "17:30" },
+    { open: null, close: null },
+  ],
+};
+
+export interface Holiday {
+  id: string;
+  /** AAAA-MM-DD */
+  date: string;
+  name: string;
+}
+
+export const holidaySchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Data inválida" }),
+  name: z.string().trim().min(2, { message: "Informe o nome do feriado" }).max(60),
+});
+
+export const botOptionSchema = z.object({
+  key: z.string().trim().min(1).max(10),
+  label: z.string().trim().min(1, { message: "Informe o nome da opção" }).max(80),
+  keywords: z.array(z.string().trim().min(1).max(40)).max(20),
+  reply: z.string().trim().min(1, { message: "Escreva a resposta do robô" }).max(2000),
+  tagName: z.string().trim().max(30).nullable(),
+  departmentId: z.guid().nullable(),
+});
+
+export const botConfigSchema = z.object({
+  welcome: z.string().trim().min(1, { message: "Escreva a mensagem de boas-vindas" }).max(3000),
+  options: z.array(botOptionSchema).max(12),
+});
+export type BotOption = z.infer<typeof botOptionSchema>;
+export type BotConfig = z.infer<typeof botConfigSchema>;
+
+/** Minúsculas, sem acento e com emojis de número (1️⃣) virando dígito. */
+export function normalizeBotText(text: string): string {
+  return text
+    .replace(/([0-9])️?⃣/g, "$1")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} ]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Qual opção do menu o cliente escolheu. Número só vale sozinho ("2");
+ * palavra de 4 letras ou mais vale dentro da frase ("preciso de guincho").
+ */
+export function matchBotOption<T extends { keywords: string[] }>(options: T[], text: string): T | null {
+  const t = normalizeBotText(text);
+  if (!t) return null;
+  const words = new Set(t.split(" "));
+  for (const o of options) {
+    for (const k of o.keywords.map(normalizeBotText)) {
+      if (!k) continue;
+      if (t === k) return o;
+      if (k.length >= 4 && (k.includes(" ") ? ` ${t} `.includes(` ${k} `) : words.has(k))) return o;
+    }
+  }
+  return null;
+}
+
+export const BOT_MENU_WORDS = ["0", "zero", "menu", "voltar", "inicio"];

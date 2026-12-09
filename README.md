@@ -11,7 +11,8 @@ Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 | 2. Conexão por QR Code | Conectar o número, status, reconexão, sessão salva no banco | ✅ pronta |
 | 3. Inbox compartilhada | Receber e enviar mensagens, atribuir e transferir conversas | ✅ pronta |
 | 4. Completar o MVP | Contatos, tags, opt-in, funil Kanban, notificações, histórico | ✅ pronta |
-| 5. Robô de triagem | Departamentos, expediente, feriados e menu automático fora do horário | ✅ pronta (aguardando validação) |
+| 5. Robô de triagem | Departamentos, expediente, feriados e menu automático fora do horário | ✅ pronta |
+| 6. Ações na mensagem | Apagadas e editadas pelo cliente, reagir, responder, copiar, encaminhar, compartilhar, baixar, informações | ✅ pronta (aguardando validação) |
 
 ### O que a etapa 1 entrega
 - Login com e-mail e senha (sessão em cookie httpOnly de 12 horas).
@@ -96,6 +97,22 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 3. De outro celular, mande "Oi": chega o menu. Responda "1": chega o pedido de dados, a conversa vai para SEGURO NOVO e o contato ganha a tag Lead - Auto.
 4. Mande "menu": o menu volta. Assuma a conversa e mande "2": o robô não responde mais.
 5. Marque o dia de novo e salve para voltar ao normal.
+
+### O que a etapa 6 entrega
+- **Mensagem apagada pelo cliente** (RQ-DEL-01 a 04): continua no chat, com o texto original **riscado**, borda tracejada e o selo "🚫 Apagada pelo cliente às HH:MM", para a equipe saber que o cliente desistiu dela. Fotos, áudios e documentos apagados continuam abrindo e baixando. Nada é removido do banco; todos os atendentes veem.
+- **Mensagem editada pelo cliente** (RQ-DEL-05 e 06): mostra o texto novo com "Editada"; clicar abre todas as versões anteriores com data e hora.
+- **Menu da mensagem** (RQ-MSG-01 a 07): seta ▾ ao passar o mouse ou clique com o botão direito.
+  - **Reagir** (👍 ❤️ 😂 😮 😢 🙏 e "+"): a reação chega ao cliente; reações do cliente também aparecem.
+  - **Responder**: cita a mensagem; o cliente recebe como resposta citada. Quando o cliente responde citando, a citação aparece e leva até a mensagem original.
+  - **Copiar**, **Encaminhar** (para várias conversas, com busca, sem assinatura e marcada "↪ Encaminhada"), **Compartilhar** (link interno para um colega, baixar com o contexto ou compartilhar pelo celular), **Baixar** (arquivo original) e **Informações** (quem enviou, horários de envio, entrega e leitura, número, apagada ou editada).
+  - Atalhos com a mensagem selecionada: `R` responde, `F` encaminha, `Ctrl+C` copia, `Esc` fecha.
+
+#### Como testar a etapa 6
+1. Do celular de teste, mande "Meu carro é placa ABC1D23" e apague para todos: no painel a mensagem fica riscada com o selo.
+2. Mande outra e edite no celular: aparece "Editada"; clique para ver a versão original.
+3. Passe o mouse numa mensagem, clique em ▾ e reaja com 👍: o celular recebe a reação.
+4. Escolha **Responder**, escreva e envie: no celular chega como resposta citada.
+5. **Encaminhar** para outra conversa e **Informações** para ver os horários de entrega e leitura.
 
 ## Estrutura
 

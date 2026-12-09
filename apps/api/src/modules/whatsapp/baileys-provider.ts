@@ -11,6 +11,7 @@ import makeWASocket, {
   isLidUser,
   isPnUser,
   jidNormalizedUser,
+  WAMessageStubType,
   type AnyMessageContent,
   type WAMessage,
   type WASocket,
@@ -21,8 +22,10 @@ import type { PostgresAuthStore } from "./auth-store.js";
 import type {
   DeliveryStatus,
   IncomingMessage,
+  MessageChange,
   OutgoingContent,
   ProviderEvents,
+  QuotedRef,
   ProviderState,
   WhatsAppProvider,
 } from "./provider.js";
@@ -189,9 +192,24 @@ export class BaileysProvider implements WhatsAppProvider {
       }
     });
 
+    sock.ev.on("messages.reaction", (reactions) => {
+      for (const { key, reaction } of reactions) {
+        if (!key.id || !key.remoteJid || isJidGroup(key.remoteJid)) continue;
+        this.emitChange({
+          kind: "reaction",
+          externalId: key.id,
+          emoji: reaction.text || null,
+          fromMe: !!reaction.key?.fromMe,
+        });
+      }
+    });
+
     sock.ev.on("messages.update", (updates) => {
       for (const { key, update } of updates) {
-        if (!key.fromMe || !key.id || update.status == null) continue;
+        if (!key.id) continue;
+        const change = toChange(key.id, update);
+        if (change) this.emitChange(change);
+        if (!key.fromMe || update.status == null) continue;
         const status = mapAckStatus(update.status);
         if (!status) continue;
         void Promise.resolve(this.events.onDeliveryStatus(key.id, status)).catch((err) =>
@@ -199,6 +217,12 @@ export class BaileysProvider implements WhatsAppProvider {
         );
       }
     });
+  }
+
+  private emitChange(change: MessageChange) {
+    void Promise.resolve(this.events.onMessageChange(change)).catch((err) =>
+      this.logger.error({ err, connectionId: this.connectionId, kind: change.kind }, "falha ao registrar mudança na mensagem"),
+    );
   }
 
   private async handleUpsert(sock: WASocket, msg: WAMessage) {
@@ -229,11 +253,21 @@ export class BaileysProvider implements WhatsAppProvider {
     }
   }
 
-  async send(chatJid: string, content: OutgoingContent): Promise<{ externalId: string }> {
+  private socket() {
     const sock = this.sock;
     if (!sock || this.current.status !== "CONNECTED") {
       throw new Error("O número está desconectado. Peça ao administrador para conectar em Conexões.");
     }
+    return sock;
+  }
+
+  async react(chatJid: string, target: QuotedRef, emoji: string): Promise<void> {
+    const sock = this.socket();
+    await sock.sendMessage(chatJid, { react: { text: emoji, key: { remoteJid: chatJid, id: target.externalId, fromMe: target.fromMe } } });
+  }
+
+  async send(chatJid: string, content: OutgoingContent, opts: { quoted?: QuotedRef } = {}): Promise<{ externalId: string }> {
+    const sock = this.socket();
     let payload: AnyMessageContent;
     switch (content.type) {
       case "text":
@@ -257,7 +291,13 @@ export class BaileysProvider implements WhatsAppProvider {
         };
         break;
     }
-    const sent = await sock.sendMessage(chatJid, payload);
+    const quoted: WAMessage | undefined = opts.quoted
+      ? {
+          key: { remoteJid: chatJid, id: opts.quoted.externalId, fromMe: opts.quoted.fromMe },
+          message: { conversation: opts.quoted.text ?? "" },
+        }
+      : undefined;
+    const sent = await sock.sendMessage(chatJid, payload, quoted ? { quoted } : undefined);
     if (!sent?.key.id) throw new Error("O WhatsApp não confirmou o envio");
     return { externalId: sent.key.id };
   }
@@ -382,6 +422,7 @@ export function toIncoming(msg: WAMessage): IncomingMessage | null {
     }
   }
 
+  const ctx = contextInfoOf(content);
   const ts = Number(msg.messageTimestamp ?? 0);
   const fromMe = !!msg.key.fromMe;
   return {
@@ -394,7 +435,54 @@ export function toIncoming(msg: WAMessage): IncomingMessage | null {
     type,
     text,
     media,
+    quotedExternalId: ctx?.stanzaId ?? undefined,
+    forwarded: !!ctx?.isForwarded,
   };
+}
+
+type Content = NonNullable<ReturnType<typeof normalizeMessageContent>>;
+
+function contextInfoOf(content: Content) {
+  return (
+    content.extendedTextMessage?.contextInfo ??
+    content.imageMessage?.contextInfo ??
+    content.videoMessage?.contextInfo ??
+    content.audioMessage?.contextInfo ??
+    content.documentMessage?.contextInfo ??
+    content.documentWithCaptionMessage?.message?.documentMessage?.contextInfo ??
+    content.stickerMessage?.contextInfo ??
+    undefined
+  );
+}
+
+/** Texto de uma mensagem (ou legenda), usado nas edições. */
+function textOf(message: WAMessage["message"]): string | undefined {
+  const c = normalizeMessageContent(message);
+  if (!c) return undefined;
+  return (
+    c.conversation ??
+    c.extendedTextMessage?.text ??
+    c.imageMessage?.caption ??
+    c.videoMessage?.caption ??
+    c.documentMessage?.caption ??
+    c.documentWithCaptionMessage?.message?.documentMessage?.caption ??
+    undefined
+  );
+}
+
+/** Converte o aviso de "apagada" ou "editada" do Baileys. */
+export function toChange(externalId: string, update: Partial<WAMessage>): MessageChange | null {
+  if (update.messageStubType === WAMessageStubType.REVOKE) {
+    return { kind: "revoked", externalId, at: new Date() };
+  }
+  const edited = update.message?.editedMessage?.message;
+  if (edited) {
+    const text = textOf(edited);
+    if (text == null) return null;
+    const ts = Number(update.messageTimestamp ?? 0);
+    return { kind: "edited", externalId, text, at: ts > 0 ? new Date(ts * 1000) : new Date() };
+  }
+  return null;
 }
 
 const notReady = async (): Promise<Buffer> => {

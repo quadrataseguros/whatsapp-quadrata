@@ -156,6 +156,14 @@ export interface ChatMessage {
   isNote: boolean;
   /** Enviada pelo robô de triagem. */
   isBot: boolean;
+  /** Apagada no WhatsApp (o conteúdo continua aqui, riscado). */
+  deletedAt: string | null;
+  editedAt: string | null;
+  forwarded: boolean;
+  quoted: QuotedPreview | null;
+  reactions: MessageReactionItem[];
+  /** Tem id no WhatsApp: dá para reagir, responder citando. */
+  canReact: boolean;
   author: PersonRef | null;
   media: { id: string; mimeType: string; fileName: string | null; size: number } | null;
   error: string | null;
@@ -173,7 +181,49 @@ export interface ConversationEvent {
 
 export const sendTextSchema = z.object({
   text: z.string().trim().min(1, { message: "Escreva uma mensagem" }).max(4096, { message: "Mensagem muito longa" }),
+  /** Responder citando esta mensagem. */
+  quotedMessageId: z.guid().optional(),
 });
+
+export const reactSchema = z.object({ emoji: z.string().max(16) });
+
+export const forwardSchema = z.object({
+  conversationIds: z.array(z.guid()).min(1, { message: "Escolha para quem encaminhar" }).max(20, { message: "No máximo 20 conversas de uma vez" }),
+});
+
+export const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
+
+export interface MessageReactionItem {
+  emoji: string;
+  /** contact = cliente; company = a empresa (painel ou celular). */
+  by: "contact" | "company";
+  userName: string | null;
+}
+
+export interface QuotedPreview {
+  id: string;
+  direction: "IN" | "OUT";
+  type: MessageType;
+  text: string | null;
+  authorName: string | null;
+  deleted: boolean;
+}
+
+export interface MessageInfo {
+  id: string;
+  direction: "IN" | "OUT";
+  sentBy: string;
+  connectionName: string;
+  createdAt: string;
+  deliveredAt: string | null;
+  readAt: string | null;
+  status: MessageStatus;
+  deletedAt: string | null;
+  editedAt: string | null;
+  forwarded: boolean;
+  /** Versões anteriores (edições), da mais antiga para a mais nova. */
+  versions: { text: string | null; at: string }[];
+}
 
 export const noteSchema = z.object({
   text: z.string().trim().min(1, { message: "Escreva a nota" }).max(4096, { message: "Nota muito longa" }),

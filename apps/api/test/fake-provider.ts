@@ -1,5 +1,7 @@
 import type {
+  MessageChange,
   OutgoingContent,
+  QuotedRef,
   ProviderEvents,
   ProviderFactory,
   ProviderState,
@@ -12,7 +14,8 @@ export class FakeProvider implements WhatsAppProvider {
   started = 0;
   stopped = 0;
   loggedOut = 0;
-  sent: { chatJid: string; content: OutgoingContent }[] = [];
+  sent: { chatJid: string; content: OutgoingContent; quoted?: QuotedRef }[] = [];
+  reactions: { chatJid: string; target: QuotedRef; emoji: string }[] = [];
   failNextSend: string | null = null;
   picture: { data: Buffer; mimeType: string } | null = null;
   pictureCalls = 0;
@@ -42,13 +45,20 @@ export class FakeProvider implements WhatsAppProvider {
     this.pictureCalls++;
     return this.picture;
   }
-  async send(chatJid: string, content: OutgoingContent) {
+  async react(chatJid: string, target: QuotedRef, emoji: string) {
+    this.reactions.push({ chatJid, target, emoji });
+  }
+  /** Simula o WhatsApp avisando que uma mensagem foi apagada, editada ou recebeu reação. */
+  async change(change: MessageChange) {
+    await this.events.onMessageChange(change);
+  }
+  async send(chatJid: string, content: OutgoingContent, opts: { quoted?: QuotedRef } = {}) {
     if (this.failNextSend) {
       const msg = this.failNextSend;
       this.failNextSend = null;
       throw new Error(msg);
     }
-    this.sent.push({ chatJid, content });
+    this.sent.push({ chatJid, content, quoted: opts.quoted });
     return { externalId: `FAKE-${this.connectionId.slice(0, 4)}-${++this.seq}` };
   }
 }

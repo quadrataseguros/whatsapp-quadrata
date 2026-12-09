@@ -33,6 +33,10 @@ export interface IncomingMessage {
   type: MessageKind;
   /** Texto ou legenda. */
   text?: string;
+  /** Id da mensagem que o cliente citou (respondeu). */
+  quotedExternalId?: string;
+  /** Mensagem encaminhada de outra conversa. */
+  forwarded?: boolean;
   media?: {
     mimeType: string;
     fileName?: string;
@@ -47,10 +51,26 @@ export type OutgoingContent =
   | { type: "text"; text: string }
   | { type: "image" | "video" | "audio" | "document"; data: Buffer; mimeType: string; fileName?: string; caption?: string };
 
+/** Mudanças numa mensagem que já existe: apagada, editada ou reação. */
+export type MessageChange =
+  | { kind: "revoked"; externalId: string; at: Date }
+  | { kind: "edited"; externalId: string; text: string; at: Date }
+  /** emoji null = reação removida. fromMe = reação feita pela empresa (pelo celular). */
+  | { kind: "reaction"; externalId: string; emoji: string | null; fromMe: boolean };
+
+/** Mensagem citada numa resposta. */
+export interface QuotedRef {
+  externalId: string;
+  /** true = a mensagem citada foi enviada pela empresa. */
+  fromMe: boolean;
+  text?: string;
+}
+
 export interface ProviderEvents {
   onState: (state: ProviderState) => void | Promise<void>;
   onMessage: (message: IncomingMessage) => void | Promise<void>;
   onDeliveryStatus: (externalId: string, status: DeliveryStatus) => void | Promise<void>;
+  onMessageChange: (change: MessageChange) => void | Promise<void>;
 }
 
 export interface WhatsAppProvider {
@@ -62,7 +82,9 @@ export interface WhatsAppProvider {
   /** Desvincula o aparelho do celular e apaga a sessão. */
   logout(): Promise<void>;
   /** Envia uma mensagem; devolve o id dela no WhatsApp. */
-  send(chatJid: string, content: OutgoingContent): Promise<{ externalId: string }>;
+  send(chatJid: string, content: OutgoingContent, opts?: { quoted?: QuotedRef }): Promise<{ externalId: string }>;
+  /** Reage a uma mensagem; emoji vazio remove a reação. */
+  react(chatJid: string, target: QuotedRef, emoji: string): Promise<void>;
   /** Miniatura da foto de perfil do contato; null se não tiver ou for privada. */
   getProfilePicture(chatJid: string): Promise<{ data: Buffer; mimeType: string } | null>;
 }

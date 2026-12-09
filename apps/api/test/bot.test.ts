@@ -129,6 +129,23 @@ describe("robô de triagem", () => {
     expect(phone.sent).toHaveLength(2);
   });
 
+  it("cliente que conversou de dia recebe o menu ao escrever à noite", async () => {
+    ctx.app.bot.now = () => DAY;
+    await receive("Bom dia");
+    expect(phone.sent).toHaveLength(0);
+    ctx.app.bot.now = () => NIGHT;
+    await receive("Oi de novo");
+    expect(phone.sent).toHaveLength(1);
+    // Mais tarde, na mesma noite, não repete sozinho.
+    ctx.app.bot.now = () => new Date(NIGHT.getTime() + 60 * 60 * 1000);
+    await receive("alguém aí?");
+    expect(phone.sent).toHaveLength(1);
+    // No dia seguinte à noite, manda de novo.
+    ctx.app.bot.now = () => new Date(NIGHT.getTime() + 24 * 60 * 60 * 1000);
+    await receive("Oi");
+    expect(phone.sent).toHaveLength(2);
+  });
+
   it("não manda o menu duas vezes seguidas (proteção contra loop)", async () => {
     await receive("Oi");
     await receive("0");

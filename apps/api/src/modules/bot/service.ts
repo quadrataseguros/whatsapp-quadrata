@@ -16,7 +16,7 @@ import { isWithinBusinessHours } from "./hours.js";
 
 export const BOT_ACTOR_NAME = "Robô";
 
-/** Sem mensagem do cliente há mais tempo que isso, a próxima conta como "primeira" e recebe o menu. */
+/** Depois de mandar o menu, só manda sozinho de novo passado este tempo (antes disso, só com 0/menu). */
 const NEW_SESSION_MS = 12 * 60 * 60 * 1000;
 /** Nunca manda o menu duas vezes dentro deste intervalo (evita loop com outro robô). */
 const MENU_COOLDOWN_MS = 60 * 1000;
@@ -160,7 +160,7 @@ export class BotService {
    * Chamado a cada mensagem recebida. Nunca lança erro: falha do robô não
    * pode atrapalhar o registro da mensagem.
    */
-  async handle(conversationId: string, text: string | undefined, previousIncomingAt: Date | null): Promise<BotOutcome> {
+  async handle(conversationId: string, text: string | undefined, _previousIncomingAt?: Date | null): Promise<BotOutcome> {
     try {
       const conv = await this.prisma.conversation.findUnique({
         where: { id: conversationId },
@@ -182,7 +182,8 @@ export class BotService {
         return "option";
       }
 
-      const firstOfSession = !previousIncomingAt || now.getTime() - previousIncomingAt.getTime() > NEW_SESSION_MS;
+      // Primeira mensagem "do atendimento": o robô ainda não mandou o menu nas últimas 12 horas.
+      const firstOfSession = !conv.botMenuAt || now.getTime() - conv.botMenuAt.getTime() > NEW_SESSION_MS;
       const askedMenu = text ? BOT_MENU_WORDS.includes(normalizeBotText(text)) : false;
       if (!firstOfSession && !askedMenu) return "silent";
       if (conv.botMenuAt && now.getTime() - conv.botMenuAt.getTime() < MENU_COOLDOWN_MS) return "silent";

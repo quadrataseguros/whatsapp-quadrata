@@ -83,7 +83,7 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - **Departamentos** iguais aos do Digisac (RECEPÇÃO / TRIAGEM é o padrão). Toda conversa nova cai no padrão; o departamento aparece na lista, filtra a caixa de conversas e pode ser trocado no cabeçalho da conversa (com registro no histórico).
 - **Expediente e feriados** (tela **Robô e horários**, só administrador): seg a sex, 8h30 às 17h30, editável. Feriados nacionais de dez/2026 a dez/2027 já cadastrados, incluindo Carnaval, Dia do Trabalho e Corpus Christi.
 - **Robô de triagem**, ligado por número. Fora do expediente ou em feriado:
-  - Na primeira mensagem (ou depois de 12 horas sem o cliente escrever), ou quando o cliente digita 0, "menu" ou "voltar", manda as boas-vindas com o menu.
+  - Na primeira mensagem fora do horário (o menu se repete sozinho no máximo a cada 12 horas), ou quando o cliente digita 0, "menu" ou "voltar", manda as boas-vindas com o menu.
   - Entende a opção por número, emoji (1️⃣) ou palavra ("guincho", "boleto", "renovação"); número só vale sozinho, para não confundir com placa ou ano.
   - Responde, aplica a tag (Lead - Auto, Lead - Saúde…) e muda o departamento. A conversa continua sem atendente, esperando a equipe.
   - Não responde conversa que já tem atendente, não manda o menu duas vezes no mesmo minuto e ignora mensagens enviadas pelo próprio celular.

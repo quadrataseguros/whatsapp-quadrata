@@ -99,6 +99,17 @@ function BotTab({ departments }: { departments: Department[] }) {
     }
   }
 
+  async function restore() {
+    if (!window.confirm("Trocar todos os textos e opções pelos textos padrão? O que foi editado aqui será perdido.")) return;
+    try {
+      const r = await api<{ config: BotConfig }>("/bot", { method: "DELETE" });
+      setConfig(r.config);
+      setMsg({ kind: "ok", text: "Textos padrão restaurados." });
+    } catch (err) {
+      setMsg({ kind: "error", text: (err as Error).message });
+    }
+  }
+
   if (!config) return <p className="text-sm text-slate-500">{msg?.text ?? "Carregando…"}</p>;
 
   const setOption = (i: number, patch: Partial<BotOption>) =>
@@ -213,6 +224,13 @@ function BotTab({ departments }: { departments: Department[] }) {
         <div className="sticky bottom-0 flex items-center gap-3 border-t border-slate-200 bg-slate-50 py-3">
           <button className={btn} disabled={saving}>
             Salvar robô
+          </button>
+          <button
+            type="button"
+            onClick={() => void restore()}
+            className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm hover:bg-slate-50"
+          >
+            Restaurar textos padrão
           </button>
           {msg && <span className={`text-sm ${msg.kind === "ok" ? "text-emerald-700" : "text-red-700"}`}>{msg.text}</span>}
         </div>

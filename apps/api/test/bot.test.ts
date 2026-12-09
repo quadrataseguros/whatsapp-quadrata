@@ -129,6 +129,23 @@ describe("robô de triagem", () => {
     expect(phone.sent).toHaveLength(2);
   });
 
+  it("cliente que conversou de dia recebe o menu ao escrever à noite", async () => {
+    ctx.app.bot.now = () => DAY;
+    await receive("Bom dia");
+    expect(phone.sent).toHaveLength(0);
+    ctx.app.bot.now = () => NIGHT;
+    await receive("Oi de novo");
+    expect(phone.sent).toHaveLength(1);
+    // Mais tarde, na mesma noite, não repete sozinho.
+    ctx.app.bot.now = () => new Date(NIGHT.getTime() + 60 * 60 * 1000);
+    await receive("alguém aí?");
+    expect(phone.sent).toHaveLength(1);
+    // No dia seguinte à noite, manda de novo.
+    ctx.app.bot.now = () => new Date(NIGHT.getTime() + 24 * 60 * 60 * 1000);
+    await receive("Oi");
+    expect(phone.sent).toHaveLength(2);
+  });
+
   it("não manda o menu duas vezes seguidas (proteção contra loop)", async () => {
     await receive("Oi");
     await receive("0");
@@ -187,6 +204,14 @@ describe("configuração", () => {
     expect((phone.sent[0]!.content as { text: string }).text).toBe("Menu novo");
     await receive("quero seguro do carro");
     expect((await conversation()).department?.name).toBe("SEGURO NOVO");
+  });
+
+  it("restaurar volta aos textos padrão, com o link do app", async () => {
+    await req("PUT", "/bot", { welcome: "Menu novo", options: [] });
+    const restored = (await req("DELETE", "/bot")).json().config;
+    expect(restored.welcome).toContain("https://app.quadratadigital.com.br/app");
+    expect(restored.options).toHaveLength(7);
+    expect((await req("DELETE", "/bot", undefined, agent.cookie)).statusCode).toBe(403);
   });
 
   it("expediente editado muda a decisão do robô", async () => {

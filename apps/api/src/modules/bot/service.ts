@@ -16,7 +16,7 @@ import { isWithinBusinessHours } from "./hours.js";
 
 export const BOT_ACTOR_NAME = "Robô";
 
-/** Sem mensagem do cliente há mais tempo que isso, a próxima conta como "primeira" e recebe o menu. */
+/** Depois de mandar o menu, só manda sozinho de novo passado este tempo (antes disso, só com 0/menu). */
 const NEW_SESSION_MS = 12 * 60 * 60 * 1000;
 /** Nunca manda o menu duas vezes dentro deste intervalo (evita loop com outro robô). */
 const MENU_COOLDOWN_MS = 60 * 1000;
@@ -31,6 +31,8 @@ Nosso time atende de segunda a sexta, das 8h30 às 17h30. Fora desse horário, e
 5️⃣ 2ª via de boleto e apólices
 6️⃣ Renovação de seguro
 7️⃣ Falar com um corretor
+
+📱 Já é cliente? Apólices, boletos e sinistros a qualquer hora no app Quadrata: https://app.quadratadigital.com.br/app
 
 Para ver este menu de novo, digite *0*.`;
 
@@ -58,7 +60,7 @@ const DEFAULT_OPTIONS: { key: string; label: string; keywords: string[]; reply: 
     label: "Vida, Residencial, Empresarial ou Consórcio",
     keywords: ["3", "tres"],
     reply:
-      "Qual seguro você procura: Vida, Residencial, Empresarial ou Consórcio? Conte um pouco do que precisa e um corretor responde no próximo horário de atendimento.",
+      "Qual seguro você procura: Vida, Residencial, Empresarial ou Consórcio? Conte um pouco do que precisa e um corretor responde no próximo horário de atendimento. Se preferir, deixe seu contato em https://app.quadratadigital.com.br/app/conhecer",
     tagName: "Lead - Vida/Resid/Empresa",
     department: "SEGURO NOVO",
   },
@@ -67,7 +69,7 @@ const DEFAULT_OPTIONS: { key: string; label: string; keywords: string[]; reply: 
     label: "Guincho, assistência ou sinistro",
     keywords: ["4", "quatro", "guincho", "sinistro"],
     reply:
-      "Para guincho ou assistência 24h, ligue direto para a sua seguradora: o telefone está no app ou no cartão do seguro. Para abrir um sinistro, envie aqui o número da apólice e um resumo do que aconteceu.",
+      "Para guincho ou assistência 24h, ligue direto para a sua seguradora: o telefone está no app ou no cartão do seguro. Para abrir um sinistro, envie aqui o número da apólice e um resumo do que aconteceu. Você também acompanha seus sinistros no app Quadrata: https://app.quadratadigital.com.br/app",
     tagName: "Sinistro",
     department: "ASSISTÊNCIA/GUINCHO/SINISTRO",
   },
@@ -76,7 +78,14 @@ const DEFAULT_OPTIONS: { key: string; label: string; keywords: string[]; reply: 
     label: "2ª via de boleto e apólices",
     keywords: ["5", "cinco", "boleto"],
     reply:
-      "A 2ª via do boleto e as apólices ficam no app MySeg. Se precisar de ajuda, deixe sua mensagem aqui que a equipe responde no próximo horário de atendimento.",
+      `A 2ª via do boleto e as apólices ficam no app Quadrata:
+https://app.quadratadigital.com.br/app
+
+• *Entrar:* pessoa física usa o CPF e a data de nascimento. Empresa usa o CNPJ e o e-mail cadastrado.
+• *Primeiro acesso no aparelho:* o app pede o seu código de cliente (4 números e 1 letra). Se não tiver, toque em "Perdi meu código: enviar de novo".
+• *Instalar no celular:* na tela inicial aparece o convite "Adicione a Quadrata na tela inicial do seu celular".
+
+Se precisar de ajuda, deixe sua mensagem aqui que a equipe responde no próximo horário de atendimento.`,
     tagName: null,
     department: "PAGAMENTO/FINANCEIRO",
   },
@@ -146,6 +155,12 @@ export class BotService {
     });
   }
 
+  /** Volta aos textos e opções padrão. */
+  async resetConfig(): Promise<BotConfig> {
+    await this.prisma.setting.deleteMany({ where: { key: "bot" } });
+    return this.getConfig();
+  }
+
   async isOpen(at = this.now()): Promise<boolean> {
     const [hours, holidays] = await Promise.all([
       this.getHours(),
@@ -160,7 +175,7 @@ export class BotService {
    * Chamado a cada mensagem recebida. Nunca lança erro: falha do robô não
    * pode atrapalhar o registro da mensagem.
    */
-  async handle(conversationId: string, text: string | undefined, previousIncomingAt: Date | null): Promise<BotOutcome> {
+  async handle(conversationId: string, text: string | undefined, _previousIncomingAt?: Date | null): Promise<BotOutcome> {
     try {
       const conv = await this.prisma.conversation.findUnique({
         where: { id: conversationId },
@@ -182,7 +197,8 @@ export class BotService {
         return "option";
       }
 
-      const firstOfSession = !previousIncomingAt || now.getTime() - previousIncomingAt.getTime() > NEW_SESSION_MS;
+      // Primeira mensagem "do atendimento": o robô ainda não mandou o menu nas últimas 12 horas.
+      const firstOfSession = !conv.botMenuAt || now.getTime() - conv.botMenuAt.getTime() > NEW_SESSION_MS;
       const askedMenu = text ? BOT_MENU_WORDS.includes(normalizeBotText(text)) : false;
       if (!firstOfSession && !askedMenu) return "silent";
       if (conv.botMenuAt && now.getTime() - conv.botMenuAt.getTime() < MENU_COOLDOWN_MS) return "silent";

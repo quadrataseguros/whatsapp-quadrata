@@ -226,6 +226,7 @@ export function fillQuickReply(text: string, vars: { contactName?: string | null
     .replace(/\{nome\}/gi, usable)
     .replace(/\{atendente\}/gi, vars.agentName ?? "")
     .replace(/ +([,!.?])/g, "$1")
+    .replace(/,([!.?])/g, "$1")
     .replace(/ {2,}/g, " ");
 }
 

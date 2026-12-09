@@ -32,7 +32,8 @@ Nosso time atende de segunda a sexta, das 8h30 às 17h30. Fora desse horário, e
 6️⃣ Renovação de seguro
 7️⃣ Falar com um corretor
 
-📱 Já é cliente? Apólices, boletos e sinistros a qualquer hora no app Quadrata: https://app.quadratadigital.com.br/app
+✨ *Viva uma experiência incrível de atendimento!* No app Quadrata você tem suas apólices, boletos, sinistros e a assistência 24h na palma da mão, a qualquer hora:
+👉 https://app.quadratadigital.com.br/app
 
 Para ver este menu de novo, digite *0*.`;
 
@@ -69,7 +70,10 @@ const DEFAULT_OPTIONS: { key: string; label: string; keywords: string[]; reply: 
     label: "Guincho, assistência ou sinistro",
     keywords: ["4", "quatro", "guincho", "sinistro"],
     reply:
-      "Para guincho ou assistência 24h, ligue direto para a sua seguradora: o telefone está no app ou no cartão do seguro. Para abrir um sinistro, envie aqui o número da apólice e um resumo do que aconteceu. Você também acompanha seus sinistros no app Quadrata: https://app.quadratadigital.com.br/app",
+      `🚨 *Assistência 24h (guincho, chaveiro, pane):* ligue direto para a sua seguradora. O telefone da assistência está no app Quadrata, junto com a sua apólice:
+👉 https://app.quadratadigital.com.br/app
+
+Para abrir ou acompanhar um sinistro, envie aqui o número da apólice e um resumo do que aconteceu. Você também acompanha tudo pelo app.`,
     tagName: "Sinistro",
     department: "ASSISTÊNCIA/GUINCHO/SINISTRO",
   },

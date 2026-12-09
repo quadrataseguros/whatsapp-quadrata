@@ -10,7 +10,8 @@ Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 | 1. Base e atendentes | Monorepo, banco, login, perfis, cadastro de atendentes, deploy no Render | ✅ pronta |
 | 2. Conexão por QR Code | Conectar o número, status, reconexão, sessão salva no banco | ✅ pronta |
 | 3. Inbox compartilhada | Receber e enviar mensagens, atribuir e transferir conversas | ✅ pronta |
-| 4. Completar o MVP | Contatos, tags, funil Kanban, notificações, histórico | a fazer |
+| 4. Completar o MVP | Contatos, tags, opt-in, funil Kanban, notificações, histórico | ✅ pronta |
+| 5. Robô de triagem | Departamentos, expediente, feriados e menu automático fora do horário | ✅ pronta (aguardando validação) |
 
 ### O que a etapa 1 entrega
 - Login com e-mail e senha (sessão em cookie httpOnly de 12 horas).
@@ -58,6 +59,43 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 3. Mande uma foto e um documento pelo 📎. Veja os tiques mudarem quando o cliente ler.
 4. Escreva uma **Nota interna**: ela não chega ao cliente.
 5. Transfira para outro atendente: o histórico mostra a transferência.
+
+### O que a etapa 4 entrega
+- Tela **Contatos**: busca por nome, telefone ou e-mail, filtro por tag, **Novo contato** (telefone com DDD; número sem +55 ganha o 55). Clicar num contato abre a ficha ao lado.
+- **Ficha do contato** (também ao lado da conversa, no botão **Ficha do contato**): nome, e-mail, observações, tags, opt-in, negócios e conversas.
+- **Tags** coloridas: qualquer atendente cria e aplica; só administrador renomeia ou exclui.
+- **Opt-in (LGPD)**: registra a data e como o cliente autorizou (ex.: "pediu cotação pelo site"); pode ser retirado, e tudo fica no histórico. **Regra:** o sistema só deixa puxar conversa (botão **Abrir conversa** na ficha) com quem nunca escreveu se o opt-in estiver registrado. Quem já escreveu pode ser respondido normalmente.
+- **Exportar dados** do contato em JSON (dados, tags, negócios e mensagens, sem notas internas) e **Excluir contato** (só administrador; apaga conversas, mensagens e arquivos).
+- Tela **Funil**: quadro Kanban com as etapas Novo lead, Em cotação, Proposta enviada, Fechado e Perdido. Arraste os cartões entre etapas e dentro da coluna; cada coluna mostra a soma dos valores. Filtro **Meus negócios** e busca.
+- **Negócio**: título, cliente, responsável e valor opcional. Clique no cartão para editar, ver o histórico (quem criou e cada mudança de etapa) e abrir a conversa do cliente.
+- **Editar etapas** (só administrador): renomear, criar, reordenar e excluir etapas vazias.
+- **Avisos de mensagem nova** em conversas suas ou sem dono: bipe, número de mensagens no título da aba e, se ativado em **Ativar avisos do navegador**, notificação do sistema mesmo com a aba em segundo plano. O som pode ser desligado no menu.
+
+#### Como testar a etapa 4
+1. **Contatos > Novo contato**: cadastre seu próprio celular. Em **Abrir conversa**, o sistema recusa porque não há opt-in.
+2. Clique em **Registrar opt-in**, escreva a origem e tente de novo: a conversa abre e você pode mandar a primeira mensagem.
+3. Crie uma tag e aplique. Filtre a lista por ela.
+4. Na ficha, **+ Novo negócio**. Vá em **Funil** e arraste o cartão para "Em cotação". Abra o cartão: o histórico mostra a mudança.
+5. Com o painel aberto em outra aba, mande uma mensagem de outro celular: toca o bipe e o título da aba mostra "(1)".
+6. Em **Exportar dados (JSON)**, confira o arquivo baixado.
+
+### O que a etapa 5 entrega
+- **Departamentos** iguais aos do Digisac (RECEPÇÃO / TRIAGEM é o padrão). Toda conversa nova cai no padrão; o departamento aparece na lista, filtra a caixa de conversas e pode ser trocado no cabeçalho da conversa (com registro no histórico).
+- **Expediente e feriados** (tela **Robô e horários**, só administrador): seg a sex, 8h30 às 17h30, editável. Feriados nacionais de dez/2026 a dez/2027 já cadastrados, incluindo Carnaval, Dia do Trabalho e Corpus Christi.
+- **Robô de triagem**, ligado por número. Fora do expediente ou em feriado:
+  - Na primeira mensagem (ou depois de 12 horas sem o cliente escrever), ou quando o cliente digita 0, "menu" ou "voltar", manda as boas-vindas com o menu.
+  - Entende a opção por número, emoji (1️⃣) ou palavra ("guincho", "boleto", "renovação"); número só vale sozinho, para não confundir com placa ou ano.
+  - Responde, aplica a tag (Lead - Auto, Lead - Saúde…) e muda o departamento. A conversa continua sem atendente, esperando a equipe.
+  - Não responde conversa que já tem atendente, não manda o menu duas vezes no mesmo minuto e ignora mensagens enviadas pelo próprio celular.
+  - As mensagens do robô aparecem em azul, marcadas "🤖 Robô", sem assinatura de atendente.
+- Textos, palavras, tags e departamentos de cada opção são editáveis na tela. Os textos padrão foram escritos a partir do mapeamento do Digisac; troque pelos textos oficiais quando quiser.
+
+#### Como testar a etapa 5
+1. **Robô e horários > Robô de triagem**: marque o número Digital em "Ligado em".
+2. Em **Expediente e feriados**, desmarque o dia de hoje e salve (o selo mostra "fora do expediente").
+3. De outro celular, mande "Oi": chega o menu. Responda "1": chega o pedido de dados, a conversa vai para SEGURO NOVO e o contato ganha a tag Lead - Auto.
+4. Mande "menu": o menu volta. Assuma a conversa e mande "2": o robô não responde mais.
+5. Marque o dia de novo e salve para voltar ao normal.
 
 ## Estrutura
 

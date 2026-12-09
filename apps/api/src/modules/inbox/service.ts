@@ -56,6 +56,8 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export class InboxService {
   /** Espera antes de gravar uma mensagem "enviada por nós", para não duplicar o eco de um envio feito pelo próprio sistema. */
   echoDelayMs = 1500;
+  /** Robô de triagem (ligado em app.ts). */
+  bot?: { handle(conversationId: string, text: string | undefined, previousIncomingAt: Date | null): Promise<unknown> };
 
   constructor(
     private readonly prisma: PrismaClient,
@@ -84,12 +86,20 @@ export class InboxService {
 
     const type = KIND_TO_TYPE[msg.type];
     const incoming = !msg.fromMe;
+    const previous = await this.prisma.conversation.findUnique({
+      where: { connectionId_contactId: { connectionId, contactId: contact.id } },
+      select: { lastIncomingAt: true },
+    });
+    const defaultDepartment = previous
+      ? null
+      : await this.prisma.department.findFirst({ where: { isDefault: true, active: true }, select: { id: true } });
     const conversation = await this.prisma.conversation.upsert({
       where: { connectionId_contactId: { connectionId, contactId: contact.id } },
       create: {
         connectionId,
         contactId: contact.id,
         chatJid: msg.chatJid,
+        departmentId: defaultDepartment?.id ?? null,
         lastMessageAt: msg.timestamp,
         lastMessagePreview: preview(type, msg.text),
         unreadCount: incoming ? 1 : 0,
@@ -149,6 +159,7 @@ export class InboxService {
         });
       }
     }
+    if (incoming && this.bot) await this.bot.handle(conversation.id, msg.text, previous?.lastIncomingAt ?? null);
     return "saved";
   }
 
@@ -221,6 +232,7 @@ export class InboxService {
       | { type: "file"; data: Buffer; mimeType: string; fileName?: string; caption?: string },
   ) {
     const conv = await this.loadConversation(conversationId);
+    await this.ensureMayStart(conv);
 
     let content: OutgoingContent;
     let type: DbMessageType;
@@ -265,6 +277,55 @@ export class InboxService {
       data: { lastMessageAt: new Date(), lastMessagePreview: preview(type, text), unreadCount: 0 },
     });
     return result;
+  }
+
+  /**
+   * Regra de opt-in: o sistema só puxa conversa com quem nunca escreveu se o
+   * consentimento estiver registrado. Conversa iniciada pelo próprio celular
+   * (já tem mensagens) segue normalmente.
+   */
+  private async ensureMayStart(conv: { id: string; contactId: string; lastIncomingAt: Date | null }) {
+    if (conv.lastIncomingAt) return;
+    const [contact, messages, wroteElsewhere] = await Promise.all([
+      this.prisma.contact.findUnique({ where: { id: conv.contactId }, select: { optIn: true } }),
+      this.prisma.message.count({ where: { conversationId: conv.id, isNote: false } }),
+      this.prisma.conversation.count({ where: { contactId: conv.contactId, lastIncomingAt: { not: null } } }),
+    ]);
+    if (messages > 0 || wroteElsewhere > 0 || contact?.optIn) return;
+    throw badRequest("Este contato ainda não escreveu. Registre o opt-in antes de enviar a primeira mensagem.");
+  }
+
+  /** Mensagem do robô: texto simples, sem assinatura e sem mudar o dono da conversa. */
+  async sendBot(conversationId: string, text: string) {
+    const conv = await this.loadConversation(conversationId);
+    const message = await this.prisma.message.create({
+      data: { conversationId: conv.id, direction: "OUT", type: "TEXT", text, status: "PENDING", isBot: true },
+    });
+    try {
+      const { externalId } = await this.sender.send(conv.connectionId, conv.chatJid, { type: "text", text });
+      await this.prisma.message.update({ where: { id: message.id }, data: { externalId, status: "SENT" } });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "Falha ao enviar";
+      this.logger.warn({ conversationId: conv.id, messageId: message.id, error }, "falha no envio do robô");
+      await this.prisma.message.update({ where: { id: message.id }, data: { status: "FAILED", error } });
+    }
+    await this.prisma.conversation.update({
+      where: { id: conv.id },
+      data: { lastMessageAt: new Date(), lastMessagePreview: preview("TEXT", text) },
+    });
+  }
+
+  async setDepartment(conversationId: string, actor: { id: string | null; name: string }, departmentId: string | null) {
+    const conv = await this.loadConversation(conversationId);
+    if (conv.departmentId === departmentId) return conv;
+    const [from, to] = await Promise.all([
+      conv.departmentId ? this.prisma.department.findUnique({ where: { id: conv.departmentId } }) : null,
+      departmentId ? this.prisma.department.findUnique({ where: { id: departmentId } }) : null,
+    ]);
+    if (departmentId && !to) throw badRequest("Departamento não encontrado");
+    const updated = await this.prisma.conversation.update({ where: { id: conv.id }, data: { departmentId } });
+    await this.event("DEPARTMENT_CHANGED", conv.id, actor, { fromName: from?.name ?? null, toName: to?.name ?? null });
+    return updated;
   }
 
   async addNote(conversationId: string, actor: Actor, text: string) {
@@ -327,7 +388,12 @@ export class InboxService {
     await this.prisma.conversation.updateMany({ where: { id: conversationId }, data: { unreadCount: 0 } });
   }
 
-  private async event(type: string, conversationId: string, actor: Actor, data?: Record<string, unknown>) {
+  private async event(
+    type: string,
+    conversationId: string,
+    actor: { id: string | null; name: string },
+    data?: Record<string, unknown>,
+  ) {
     await this.prisma.event.create({
       data: { type, entity: "conversation", entityId: conversationId, authorId: actor.id, data: { actorName: actor.name, ...data } },
     });

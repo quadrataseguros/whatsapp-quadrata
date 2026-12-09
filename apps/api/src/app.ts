@@ -18,6 +18,10 @@ import type { ProviderFactory } from "./modules/whatsapp/provider.js";
 import { InboxService } from "./modules/inbox/service.js";
 import { inboxRoutes } from "./modules/inbox/routes.js";
 import { quickReplyRoutes } from "./modules/inbox/quick-replies.js";
+import { contactRoutes } from "./modules/contacts/routes.js";
+import { pipelineRoutes } from "./modules/pipeline/routes.js";
+import { BotService } from "./modules/bot/service.js";
+import { botRoutes } from "./modules/bot/routes.js";
 import fastifyMultipart from "@fastify/multipart";
 
 declare module "fastify" {
@@ -26,6 +30,7 @@ declare module "fastify" {
     loginRateLimit: number;
     whatsapp: WhatsAppManager;
     inbox: InboxService;
+    bot: BotService;
   }
 }
 
@@ -63,6 +68,9 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
   whatsapp.messageHandler = (connectionId, msg) => inbox.recordIncoming(connectionId, msg);
   whatsapp.deliveryHandler = (externalId, status) => inbox.updateDelivery(externalId, status);
   app.decorate("inbox", inbox);
+  const bot = new BotService(prisma, inbox, whatsappLogger);
+  inbox.bot = bot;
+  app.decorate("bot", bot);
   app.addHook("onClose", async () => {
     await whatsapp.shutdown();
   });
@@ -94,6 +102,9 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
       await api.register(connectionRoutes);
       await api.register(inboxRoutes);
       await api.register(quickReplyRoutes);
+      await api.register(contactRoutes);
+      await api.register(pipelineRoutes);
+      await api.register(botRoutes);
     },
     { prefix: "/api" },
   );

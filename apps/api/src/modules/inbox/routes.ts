@@ -2,21 +2,25 @@ import type { FastifyInstance } from "fastify";
 import {
   assignSchema,
   CONVERSATION_FILTERS,
+  conversationDepartmentSchema,
   formatPhone,
   noteSchema,
   sendTextSchema,
-  updateContactSchema,
   type ChatMessage,
   type ConversationEvent,
   type ConversationFilter,
   type ConversationListItem,
+  type NotificationItem,
 } from "@wq/shared";
 import { badRequest, notFound } from "../../lib/errors.js";
+import { preview } from "./service.js";
+import { displayName } from "../contacts/mappers.js";
 
 const conversationInclude = {
   contact: true,
   connection: { select: { id: true, name: true } },
   assignedTo: { select: { id: true, name: true } },
+  department: { select: { id: true, name: true } },
 } as const;
 
 type ConversationRow = {
@@ -28,6 +32,7 @@ type ConversationRow = {
   contact: { id: string; name: string | null; pushName: string | null; phone: string | null; avatarMediaId: string | null };
   connection: { id: string; name: string };
   assignedTo: { id: string; name: string } | null;
+  department?: { id: string; name: string } | null;
 };
 
 export function toListItem(c: ConversationRow): ConversationListItem {
@@ -44,6 +49,7 @@ export function toListItem(c: ConversationRow): ConversationListItem {
     },
     connection: c.connection,
     assignedTo: c.assignedTo,
+    department: c.department ?? null,
     unreadCount: c.unreadCount,
     lastMessageAt: c.lastMessageAt.toISOString(),
     lastMessagePreview: c.lastMessagePreview,
@@ -57,6 +63,7 @@ type MessageRow = {
   text: string | null;
   status: ChatMessage["status"];
   isNote: boolean;
+  isBot: boolean;
   error: string | null;
   createdAt: Date;
   author: { id: string; name: string } | null;
@@ -71,6 +78,7 @@ function toChatMessage(m: MessageRow): ChatMessage {
     text: m.text,
     status: m.status,
     isNote: m.isNote,
+    isBot: m.isBot,
     author: m.author,
     media: m.media,
     error: m.error,
@@ -99,7 +107,7 @@ export async function inboxRoutes(app: FastifyInstance) {
     return toListItem(c);
   }
 
-  app.get<{ Querystring: { filter?: string; q?: string } }>("/conversations", async (req) => {
+  app.get<{ Querystring: { filter?: string; q?: string; department?: string } }>("/conversations", async (req) => {
     const filter = (CONVERSATION_FILTERS as readonly string[]).includes(req.query.filter ?? "")
       ? (req.query.filter as ConversationFilter)
       : "all";
@@ -127,7 +135,7 @@ export async function inboxRoutes(app: FastifyInstance) {
 
     const [rows, mine, unassigned, all] = await Promise.all([
       prisma.conversation.findMany({
-        where: { ...byFilter, ...search },
+        where: { ...byFilter, ...search, ...(req.query.department ? { departmentId: req.query.department } : {}) },
         include: conversationInclude,
         orderBy: { lastMessageAt: "desc" },
         take: 200,
@@ -227,6 +235,12 @@ export async function inboxRoutes(app: FastifyInstance) {
     return { conversation: await loadItem(req.params.id) };
   });
 
+  app.post<{ Params: { id: string } }>("/conversations/:id/department", async (req) => {
+    const { departmentId } = conversationDepartmentSchema.parse(req.body);
+    await inbox.setDepartment(req.params.id, actor(req), departmentId);
+    return { conversation: await loadItem(req.params.id) };
+  });
+
   app.post<{ Params: { id: string } }>("/conversations/:id/archive", async (req) => {
     await inbox.archive(req.params.id, actor(req));
     return { conversation: await loadItem(req.params.id) };
@@ -242,12 +256,37 @@ export async function inboxRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.patch<{ Params: { id: string } }>("/contacts/:id", async (req) => {
-    const { name } = updateContactSchema.parse(req.body);
-    const exists = await prisma.contact.findUnique({ where: { id: req.params.id } });
-    if (!exists) throw notFound("Contato não encontrado");
-    await prisma.contact.update({ where: { id: req.params.id }, data: { name: name || null } });
-    return { ok: true };
+  /**
+   * Mensagens novas de clientes em conversas abertas que são minhas ou sem
+   * dono. O painel consulta a cada poucos segundos para avisar o atendente.
+   */
+  app.get<{ Querystring: { since?: string } }>("/notifications", async (req) => {
+    const now = new Date();
+    const since = req.query.since ? new Date(req.query.since) : now;
+    if (Number.isNaN(since.getTime())) throw badRequest("Data inválida");
+    // Nunca volta mais que 10 minutos: evita uma enxurrada de avisos ao reabrir o painel.
+    const from = new Date(Math.max(since.getTime(), now.getTime() - 10 * 60 * 1000));
+    const rows = await prisma.message.findMany({
+      where: {
+        direction: "IN",
+        createdAt: { gt: from, lte: now },
+        conversation: {
+          status: "OPEN",
+          OR: [{ assignedToId: req.currentUser.id }, { assignedToId: null }],
+        },
+      },
+      include: { conversation: { include: { contact: true } } },
+      orderBy: { createdAt: "asc" },
+      take: 20,
+    });
+    const notifications: NotificationItem[] = rows.map((m) => ({
+      messageId: m.id,
+      conversationId: m.conversationId,
+      contactName: displayName(m.conversation.contact),
+      preview: preview(m.type, m.text),
+      createdAt: m.createdAt.toISOString(),
+    }));
+    return { notifications, serverTime: now.toISOString() };
   });
 
   app.get<{ Params: { id: string } }>("/media/:id", async (req, reply) => {

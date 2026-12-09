@@ -21,6 +21,14 @@ beforeEach(async () => {
 const req = (method: "GET" | "POST" | "PUT" | "DELETE", url: string, payload?: object) =>
   ctx.app.inject({ method, url: `/api${url}`, headers: { cookie }, payload });
 
+describe("convite do app", () => {
+  it("fica bem com e sem nome do cliente", () => {
+    const t = "Olá, {nome}! Convido você";
+    expect(fillQuickReply(t, { contactName: "Maria Lima" })).toBe("Olá, Maria! Convido você");
+    expect(fillQuickReply(t, { contactName: null })).toBe("Olá! Convido você");
+  });
+});
+
 describe("respostas rápidas", () => {
   it("atendente cria, lista, edita e apaga", async () => {
     const created = await req("POST", "/quick-replies", { shortcut: "/BomDia", text: "Bom dia, {nome}! Em que posso ajudar?" });

@@ -31,6 +31,7 @@ model User {
   events                Event[]
   quickReplies          QuickReply[]
   deals                 Deal[]
+  reactions             MessageReaction[]
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -191,11 +192,24 @@ model Message {
   isBot          Boolean          @default(false) @map("is_bot")
   mediaId        String?          @unique @map("media_id")
   error          String?
+  /// Apagada no WhatsApp (pelo cliente ou pelo celular). O conteúdo continua guardado.
+  deletedAt      DateTime?        @map("deleted_at")
+  /// Última edição feita no WhatsApp; versões anteriores em message_versions.
+  editedAt       DateTime?        @map("edited_at")
+  /// Mensagem citada (resposta).
+  quotedId       String?          @map("quoted_id")
+  forwarded      Boolean          @default(false)
+  deliveredAt    DateTime?        @map("delivered_at")
+  readAt         DateTime?        @map("read_at")
   createdAt      DateTime         @default(now()) @map("created_at")
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   author       User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
   media        Media?       @relation(fields: [mediaId], references: [id], onDelete: SetNull)
+  quoted       Message?     @relation("quote", fields: [quotedId], references: [id], onDelete: SetNull)
+  quotedBy     Message[]    @relation("quote")
+  versions     MessageVersion[]
+  reactions    MessageReaction[]
 
   @@index([conversationId, createdAt])
   @@map("messages")
@@ -335,4 +349,35 @@ model Setting {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("settings")
+}
+
+// ---------------------------------------------------------------------------
+// Etapa 6: versões (edições) e reações
+
+/// Texto anterior de uma mensagem editada. A versão atual fica em messages.text.
+model MessageVersion {
+  id        String   @id @default(uuid())
+  messageId String   @map("message_id")
+  text      String?
+  /// Quando este texto passou a valer.
+  createdAt DateTime @map("created_at")
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId, createdAt])
+  @@map("message_versions")
+}
+
+model MessageReaction {
+  id        String   @id @default(uuid())
+  messageId String   @map("message_id")
+  /// "contact" (cliente), "phone" (pelo celular) ou o id do atendente.
+  actor     String
+  userId    String?  @map("user_id")
+  emoji     String
+  createdAt DateTime @default(now()) @map("created_at")
+  message   Message  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([messageId, actor])
+  @@map("message_reactions")
 }

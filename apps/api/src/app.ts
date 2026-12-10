@@ -67,6 +67,7 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
   const inbox = new InboxService(prisma, whatsapp, whatsappLogger);
   whatsapp.messageHandler = (connectionId, msg) => inbox.recordIncoming(connectionId, msg);
   whatsapp.deliveryHandler = (externalId, status) => inbox.updateDelivery(externalId, status);
+  whatsapp.changeHandler = (_connectionId, change) => inbox.applyChange(change);
   app.decorate("inbox", inbox);
   const bot = new BotService(prisma, inbox, whatsappLogger);
   inbox.bot = bot;

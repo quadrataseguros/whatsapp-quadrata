@@ -14,7 +14,8 @@ import { useAuth } from "../lib/auth";
 import { formatDay, formatSize, formatTime } from "../lib/format";
 import { Avatar } from "./Avatar";
 import { ContactPanel } from "./ContactPanel";
-import { useNavigate } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
+import { ForwardModal, InfoModal, MessageMenu, ShareModal, Toast, type MessageAction } from "./MessageActions";
 
 type Item = { kind: "message"; at: string; m: ChatMessage } | { kind: "event"; at: string; e: ConversationEvent };
 
@@ -30,6 +31,65 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
   const stickToBottom = useRef(true);
   const lastIncoming = useRef<string | null>(null);
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [menuUp, setMenuUp] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [forwarding, setForwarding] = useState<ChatMessage | null>(null);
+  const [sharing, setSharing] = useState<ChatMessage | null>(null);
+  const [infoFor, setInfoFor] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const flash = (text: string) => {
+    setToast(text);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 1800);
+  };
+
+  // Link compartilhado (?msg=...): rola até a mensagem e destaca.
+  const target = params.get("msg");
+  useEffect(() => {
+    if (!target || !messages.some((x) => x.id === target)) return;
+    stickToBottom.current = false;
+    document.getElementById(`msg-${target}`)?.scrollIntoView({ block: "center" });
+    setHighlight(target);
+    setSelected(target);
+    const next = new URLSearchParams(params);
+    next.delete("msg");
+    setParams(next, { replace: true });
+    const t = setTimeout(() => setHighlight(null), 2500);
+    return () => clearTimeout(t);
+  }, [target, messages, params, setParams]);
+
+  // Atalhos: R responde, F encaminha, Ctrl+C copia a mensagem selecionada, Esc fecha.
+  useEffect(() => {
+    function onKey(e: globalThis.KeyboardEvent) {
+      const el = e.target as HTMLElement;
+      if (el.closest("input, textarea, select, [contenteditable]")) return;
+      if (e.key === "Escape") {
+        setMenuFor(null);
+        setSelected(null);
+        return;
+      }
+      const m = messages.find((x) => x.id === selected);
+      if (!m) return;
+      const typing = e.metaKey || e.ctrlKey || e.altKey;
+      if (!typing && (e.key === "r" || e.key === "R") && m.canReact) {
+        e.preventDefault();
+        setReplyTo(m);
+      } else if (!typing && (e.key === "f" || e.key === "F") && !m.isNote) {
+        e.preventDefault();
+        setForwarding(m);
+      } else if ((e.ctrlKey || e.metaKey) && e.key === "c" && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        void navigator.clipboard.writeText(m.text ?? "").then(() => flash("Copiado"));
+      }
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [messages, selected]);
   const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("inbox.panel") !== "0");
   const togglePanel = () =>
     setPanelOpen((v) => {
@@ -106,6 +166,37 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
 
   if (!conv) {
     return <div className="flex h-full items-center justify-center text-slate-500">{error ?? "Carregando…"}</div>;
+  }
+
+  const byId = (mid: string | null) => (mid ? messages.find((x) => x.id === mid) : undefined);
+
+  async function react(m: ChatMessage, emoji: string) {
+    setMenuFor(null);
+    try {
+      const r = await api<{ message: ChatMessage }>(`/messages/${m.id}/react`, { method: "POST", body: { emoji } });
+      setMessages((list) => list.map((x) => (x.id === m.id ? r.message : x)));
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  function action(m: ChatMessage, a: MessageAction) {
+    setMenuFor(null);
+    setSelected(m.id);
+    if (a === "reply") {
+      if (m.canReact) setReplyTo(m);
+    } else if (a === "copy") {
+      const value = m.text ?? (m.media ? `${window.location.origin}/api/media/${m.media.id}` : "");
+      void navigator.clipboard.writeText(value).then(() => flash("Copiado"));
+    } else if (a === "forward") {
+      if (!m.isNote) setForwarding(m);
+    } else if (a === "share") {
+      setSharing(m);
+    } else if (a === "download") {
+      if (m.media) window.location.href = `/api/media/${m.media.id}?download=1`;
+    } else if (a === "info") {
+      setInfoFor(m.id);
+    }
   }
 
   const items: Item[] = [
@@ -208,17 +299,84 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
                   <span className="rounded-full bg-white px-3 py-1 shadow-sm">{formatDay(it.at)}</span>
                 </div>
               )}
-              {it.kind === "event" ? <EventLine e={it.e} /> : <Bubble m={it.m} />}
+              {it.kind === "event" ? (
+                <EventLine e={it.e} />
+              ) : (
+                <Bubble
+                  m={it.m}
+                  selected={selected === it.m.id}
+                  highlight={highlight === it.m.id}
+                  menu={
+                    menuFor === it.m.id ? (
+                      <MessageMenu
+                        m={it.m}
+                        align={it.m.direction === "OUT" ? "right" : "left"}
+                        up={menuUp}
+                        onReact={(e) => void react(it.m, e)}
+                        onAction={(a) => action(it.m, a)}
+                        onClose={() => setMenuFor(null)}
+                      />
+                    ) : null
+                  }
+                  onMenu={(y) => {
+                    setMenuUp(y > window.innerHeight * 0.55);
+                    setSelected(it.m.id);
+                    setMenuFor(menuFor === it.m.id ? null : it.m.id);
+                  }}
+                  onSelect={() => setSelected(it.m.id)}
+                  onQuoteClick={(qid) => {
+                    stickToBottom.current = false;
+                    document.getElementById(`msg-${qid}`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+                    setHighlight(qid);
+                    setTimeout(() => setHighlight(null), 2000);
+                  }}
+                  onEditedClick={() => setInfoFor(it.m.id)}
+                />
+              )}
             </div>
           );
         })}
       </div>
 
-      <Composer conversationId={id} contactName={conv.contact.name ?? conv.contact.pushName} onSent={async () => {
-        stickToBottom.current = true;
-        await load();
-        onChanged();
-      }} />
+      <Composer
+        conversationId={id}
+        contactName={conv.contact.name ?? conv.contact.pushName}
+        replyTo={replyTo && !byId(replyTo.id)?.isNote ? replyTo : null}
+        contactDisplayName={conv.contact.displayName}
+        onClearReply={() => setReplyTo(null)}
+        onSent={async () => {
+          stickToBottom.current = true;
+          setReplyTo(null);
+          await load();
+          onChanged();
+        }}
+      />
+      {forwarding && (
+        <ForwardModal
+          m={forwarding}
+          currentConversationId={id}
+          onClose={() => setForwarding(null)}
+          onDone={(t) => {
+            setForwarding(null);
+            flash(t);
+            onChanged();
+          }}
+        />
+      )}
+      {sharing && (
+        <ShareModal
+          m={sharing}
+          conversationId={id}
+          contactName={conv.contact.displayName}
+          onClose={() => setSharing(null)}
+          onDone={(t) => {
+            setSharing(null);
+            flash(t);
+          }}
+        />
+      )}
+      {infoFor && <InfoModal messageId={infoFor} onClose={() => setInfoFor(null)} />}
+      <Toast text={toast} />
     </div>
     {panelOpen && (
       <aside className="w-80 shrink-0 overflow-y-auto border-l border-slate-200 bg-white">
@@ -263,33 +421,116 @@ const TICKS: Record<string, { label: string; className: string }> = {
   READ: { label: "✓✓", className: "text-sky-500" },
 };
 
-function Bubble({ m }: { m: ChatMessage }) {
+function Bubble({
+  m,
+  selected,
+  highlight,
+  menu,
+  onMenu,
+  onSelect,
+  onQuoteClick,
+  onEditedClick,
+}: {
+  m: ChatMessage;
+  selected: boolean;
+  highlight: boolean;
+  menu: React.ReactNode;
+  onMenu: (y: number) => void;
+  onSelect: () => void;
+  onQuoteClick: (id: string) => void;
+  onEditedClick: () => void;
+}) {
   const out = m.direction === "OUT";
+  const deleted = !!m.deletedAt;
   const style = m.isNote
     ? "bg-amber-100 border border-amber-300"
     : m.isBot
       ? "bg-sky-50 border border-sky-200"
       : out
-      ? "bg-emerald-100"
-      : "bg-white";
+        ? "bg-emerald-100"
+        : "bg-white";
+  const ring = highlight ? "ring-2 ring-amber-400" : selected ? "ring-1 ring-emerald-400" : "";
   return (
-    <div className={`flex ${out ? "justify-end" : "justify-start"}`}>
-      <div className={`max-w-[70%] rounded-lg px-3 py-2 text-sm shadow-sm ${style}`}>
+    <div id={`msg-${m.id}`} className={`flex ${out ? "justify-end" : "justify-start"} ${m.reactions.length ? "mb-4" : ""}`}>
+      <div
+        onClick={onSelect}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          onMenu(e.currentTarget.getBoundingClientRect().top);
+        }}
+        className={`group relative max-w-[70%] rounded-lg px-3 py-2 text-sm shadow-sm transition ${style} ${ring} ${deleted ? "border border-dashed border-red-300 opacity-80" : ""}`}
+      >
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            onMenu(e.currentTarget.getBoundingClientRect().top);
+          }}
+          className="absolute right-1 top-1 hidden rounded-full bg-white/80 px-1.5 text-xs text-slate-500 shadow group-hover:block hover:text-slate-800"
+          title="Ações da mensagem"
+        >
+          ▾
+        </button>
+        {menu}
         {m.isNote && <div className="mb-1 text-xs font-semibold text-amber-800">Nota interna · {m.author?.name}</div>}
         {!m.isNote && out && (
           <div className="mb-1 text-xs font-medium text-emerald-800">{m.isBot ? "🤖 Robô" : (m.author?.name ?? "Pelo celular")}</div>
         )}
-        <MediaBlock m={m} />
-        {m.text && <div className="whitespace-pre-wrap break-words">{m.text}</div>}
+        {m.forwarded && <div className="mb-1 text-xs italic text-slate-500">↪ Encaminhada</div>}
+        {m.quoted && (
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onQuoteClick(m.quoted!.id);
+            }}
+            className="mb-1 block w-full rounded border-l-4 border-emerald-500 bg-black/5 px-2 py-1 text-left text-xs hover:bg-black/10"
+          >
+            <div className="font-medium text-emerald-800">
+              {m.quoted.direction === "IN" ? "Cliente" : (m.quoted.authorName ?? "Empresa")}
+            </div>
+            <div className={`line-clamp-2 text-slate-600 ${m.quoted.deleted ? "line-through" : ""}`}>
+              {m.quoted.text ?? (m.quoted.type === "TEXT" ? "" : "📎 Arquivo")}
+            </div>
+          </button>
+        )}
+        <div className={deleted ? "opacity-60" : ""}>
+          <MediaBlock m={m} />
+          {m.text && <div className={`whitespace-pre-wrap break-words ${deleted ? "text-slate-500 line-through" : ""}`}>{m.text}</div>}
+        </div>
         {m.type === "OTHER" && !m.text && <div className="italic text-slate-500">Mensagem não suportada (veja no celular)</div>}
+        {deleted && (
+          <div className="mt-1 inline-block rounded bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700">
+            🚫 Apagada {out ? "pelo celular" : "pelo cliente"} às {formatTime(m.deletedAt!)}
+          </div>
+        )}
         {m.error && <div className="mt-1 text-xs text-red-600">{m.status === "FAILED" ? "Não enviada: " : ""}{m.error}</div>}
         <div className="mt-1 flex justify-end gap-1 text-[11px] text-slate-500">
+          {m.editedAt && (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                onEditedClick();
+              }}
+              className="underline decoration-dotted hover:text-slate-800"
+              title="Ver versões anteriores"
+            >
+              Editada
+            </button>
+          )}
           {formatTime(m.createdAt)}
           {out && !m.isNote && m.status !== "FAILED" && TICKS[m.status] && (
             <span className={TICKS[m.status]!.className}>{TICKS[m.status]!.label}</span>
           )}
           {m.status === "FAILED" && <span className="text-red-600">falhou</span>}
         </div>
+        {m.reactions.length > 0 && (
+          <div className={`absolute -bottom-3 flex gap-0.5 rounded-full border border-slate-200 bg-white px-1 text-sm shadow-sm ${out ? "right-2" : "left-2"}`}>
+            {m.reactions.map((r, i) => (
+              <span key={i} title={r.by === "contact" ? "Cliente" : (r.userName ?? "Empresa")}>
+                {r.emoji}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -319,10 +560,16 @@ function MediaBlock({ m }: { m: ChatMessage }) {
 function Composer({
   conversationId,
   contactName,
+  contactDisplayName,
+  replyTo,
+  onClearReply,
   onSent,
 }: {
   conversationId: string;
   contactName: string | null;
+  contactDisplayName: string;
+  replyTo: ChatMessage | null;
+  onClearReply: () => void;
   onSent: () => Promise<void>;
 }) {
   const { user } = useAuth();
@@ -338,6 +585,10 @@ function Composer({
       .then((r) => setReplies(r.quickReplies))
       .catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (replyTo) textarea.current?.focus();
+  }, [replyTo]);
 
   // "/" no início do campo abre a lista de respostas rápidas.
   const slash = text.match(/^\/(\S*)$/);
@@ -378,10 +629,14 @@ function Composer({
         if (file.size > 16 * 1024 * 1024) throw new Error("Arquivo maior que 16 MB");
         const form = new FormData();
         if (text.trim()) form.append("caption", text.trim());
+        if (replyTo) form.append("quotedMessageId", replyTo.id);
         form.append("file", file);
         await apiUpload(`/conversations/${conversationId}/files`, form);
       } else {
-        await api(`/conversations/${conversationId}/messages`, { method: "POST", body: { text } });
+        await api(`/conversations/${conversationId}/messages`, {
+          method: "POST",
+          body: { text, ...(replyTo ? { quotedMessageId: replyTo.id } : {}) },
+        });
       }
       setText("");
       setFile(null);
@@ -445,6 +700,19 @@ function Composer({
         {note && <span className="self-center pl-2 text-amber-700">Só a equipe vê. Não é enviada ao cliente.</span>}
       </div>
       {error && <div className="mb-2 text-sm text-red-600">{error}</div>}
+      {replyTo && !note && (
+        <div className="mb-2 flex items-start gap-2 rounded-md border-l-4 border-emerald-500 bg-slate-100 px-3 py-2 text-xs">
+          <div className="min-w-0 flex-1">
+            <div className="font-medium text-emerald-800">
+              Respondendo a {replyTo.direction === "IN" ? contactDisplayName : replyTo.isBot ? "Robô" : (replyTo.author?.name ?? "Empresa")}
+            </div>
+            <div className="truncate text-slate-600">{replyTo.text ?? "📎 Arquivo"}</div>
+          </div>
+          <button onClick={onClearReply} className="text-slate-400 hover:text-slate-700" title="Cancelar resposta">
+            ✕
+          </button>
+        </div>
+      )}
       {pickerOpen && (
         <div className="mb-2 max-h-72 overflow-y-auto rounded-md border border-slate-200 bg-white shadow-lg">
           {matches.length === 0 ? (

@@ -5,6 +5,9 @@ import {
   conversationDepartmentSchema,
   formatPhone,
   noteSchema,
+  forwardSchema,
+  reactSchema,
+  type MessageInfo,
   sendTextSchema,
   type ChatMessage,
   type ConversationEvent,
@@ -65,12 +68,26 @@ type MessageRow = {
   isNote: boolean;
   isBot: boolean;
   error: string | null;
+  externalId: string | null;
+  deletedAt: Date | null;
+  editedAt: Date | null;
+  forwarded: boolean;
   createdAt: Date;
   author: { id: string; name: string } | null;
   media: { id: string; mimeType: string; fileName: string | null; size: number } | null;
+  quoted: {
+    id: string;
+    direction: "IN" | "OUT";
+    type: ChatMessage["type"];
+    text: string | null;
+    isBot: boolean;
+    deletedAt: Date | null;
+    author: { name: string } | null;
+  } | null;
+  reactions: { actor: string; emoji: string; user: { name: string } | null }[];
 };
 
-function toChatMessage(m: MessageRow): ChatMessage {
+export function toChatMessage(m: MessageRow): ChatMessage {
   return {
     id: m.id,
     direction: m.direction,
@@ -82,13 +99,44 @@ function toChatMessage(m: MessageRow): ChatMessage {
     author: m.author,
     media: m.media,
     error: m.error,
+    deletedAt: m.deletedAt?.toISOString() ?? null,
+    editedAt: m.editedAt?.toISOString() ?? null,
+    forwarded: m.forwarded,
+    quoted: m.quoted
+      ? {
+          id: m.quoted.id,
+          direction: m.quoted.direction,
+          type: m.quoted.type,
+          text: m.quoted.text,
+          authorName: m.quoted.direction === "IN" ? null : m.quoted.isBot ? "Robô" : (m.quoted.author?.name ?? null),
+          deleted: !!m.quoted.deletedAt,
+        }
+      : null,
+    reactions: m.reactions.map((r) => ({
+      emoji: r.emoji,
+      by: r.actor === "contact" ? "contact" : "company",
+      userName: r.user?.name ?? null,
+    })),
+    canReact: !!m.externalId && !m.isNote,
     createdAt: m.createdAt.toISOString(),
   };
 }
 
-const messageInclude = {
+export const messageInclude = {
   author: { select: { id: true, name: true } },
   media: { select: { id: true, mimeType: true, fileName: true, size: true } },
+  quoted: {
+    select: {
+      id: true,
+      direction: true,
+      type: true,
+      text: true,
+      isBot: true,
+      deletedAt: true,
+      author: { select: { name: true } },
+    },
+  },
+  reactions: { select: { actor: true, emoji: true, user: { select: { name: true } } }, orderBy: { createdAt: "asc" as const } },
 } as const;
 
 export async function inboxRoutes(app: FastifyInstance) {
@@ -196,8 +244,8 @@ export async function inboxRoutes(app: FastifyInstance) {
   );
 
   app.post<{ Params: { id: string } }>("/conversations/:id/messages", async (req, reply) => {
-    const { text } = sendTextSchema.parse(req.body);
-    const m = await inbox.send(req.params.id, actor(req), { type: "text", text });
+    const { text, quotedMessageId } = sendTextSchema.parse(req.body);
+    const m = await inbox.send(req.params.id, actor(req), { type: "text", text }, { quotedMessageId });
     const full = await prisma.message.findUniqueOrThrow({ where: { id: m.id }, include: messageInclude });
     return reply.status(201).send({ message: toChatMessage(full) });
   });
@@ -211,13 +259,17 @@ export async function inboxRoutes(app: FastifyInstance) {
     const captionField = file.fields.caption;
     const caption =
       captionField && !Array.isArray(captionField) && captionField.type === "field" ? String(captionField.value) : undefined;
-    const m = await inbox.send(req.params.id, actor(req), {
-      type: "file",
-      data,
-      mimeType: file.mimetype || "application/octet-stream",
-      fileName: file.filename,
-      caption,
-    });
+    const quotedField = file.fields.quotedMessageId;
+    const quotedMessageId =
+      quotedField && !Array.isArray(quotedField) && quotedField.type === "field" && String(quotedField.value)
+        ? String(quotedField.value)
+        : undefined;
+    const m = await inbox.send(
+      req.params.id,
+      actor(req),
+      { type: "file", data, mimeType: file.mimetype || "application/octet-stream", fileName: file.filename, caption },
+      { quotedMessageId },
+    );
     const full = await prisma.message.findUniqueOrThrow({ where: { id: m.id }, include: messageInclude });
     return reply.status(201).send({ message: toChatMessage(full) });
   });
@@ -289,12 +341,101 @@ export async function inboxRoutes(app: FastifyInstance) {
     return { notifications, serverTime: now.toISOString() };
   });
 
-  app.get<{ Params: { id: string } }>("/media/:id", async (req, reply) => {
+  // ------------------------------------------------------------ ações na mensagem
+
+  async function loadMessage(id: string) {
+    const m = await prisma.message.findUnique({
+      where: { id },
+      include: {
+        ...messageInclude,
+        versions: { orderBy: { createdAt: "asc" } },
+        conversation: { include: { connection: { select: { name: true } }, contact: true } },
+      },
+    });
+    if (!m) throw notFound("Mensagem não encontrada");
+    return m;
+  }
+
+  app.post<{ Params: { id: string } }>("/messages/:id/react", async (req) => {
+    const { emoji } = reactSchema.parse(req.body);
+    await inbox.react(req.params.id, actor(req), emoji);
+    return { message: toChatMessage(await loadMessage(req.params.id)) };
+  });
+
+  app.post<{ Params: { id: string } }>("/messages/:id/forward", async (req) => {
+    const { conversationIds } = forwardSchema.parse(req.body);
+    const sent = await inbox.forward(req.params.id, actor(req), conversationIds);
+    return { sent: sent.length, failed: sent.filter((m) => m.status === "FAILED").length };
+  });
+
+  app.get<{ Params: { id: string } }>("/messages/:id/info", async (req) => {
+    const m = await loadMessage(req.params.id);
+    const info: MessageInfo = {
+      id: m.id,
+      direction: m.direction,
+      sentBy:
+        m.direction === "IN"
+          ? `Cliente (${displayName(m.conversation.contact)})`
+          : m.isBot
+            ? "Robô"
+            : m.isNote
+              ? `Nota interna de ${m.author?.name ?? "atendente"}`
+              : (m.author?.name ?? "Pelo celular da empresa"),
+      connectionName: m.conversation.connection.name,
+      createdAt: m.createdAt.toISOString(),
+      deliveredAt: m.deliveredAt?.toISOString() ?? null,
+      readAt: m.readAt?.toISOString() ?? null,
+      status: m.status,
+      deletedAt: m.deletedAt?.toISOString() ?? null,
+      editedAt: m.editedAt?.toISOString() ?? null,
+      forwarded: m.forwarded,
+      versions: m.versions.map((v) => ({ text: v.text, at: v.createdAt.toISOString() })),
+    };
+    return { info };
+  });
+
+  /** Mensagem com o contexto (cliente, número, data e as vizinhas), para baixar ou mandar a um colega. */
+  app.get<{ Params: { id: string } }>("/messages/:id/export", async (req, reply) => {
+    const m = await loadMessage(req.params.id);
+    const around = async (dir: "lt" | "gt") =>
+      prisma.message.findMany({
+        where: { conversationId: m.conversationId, isNote: false, createdAt: { [dir]: m.createdAt } },
+        orderBy: { createdAt: dir === "lt" ? "desc" : "asc" },
+        take: 5,
+        include: { author: { select: { name: true } } },
+      });
+    const [before, after] = await Promise.all([around("lt"), around("gt")]);
+    const fmt = (d: Date) => d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
+    const contactName = displayName(m.conversation.contact);
+    const who = (x: { direction: string; isBot: boolean; author: { name: string } | null }) =>
+      x.direction === "IN" ? contactName : x.isBot ? "Robô" : (x.author?.name ?? "Empresa");
+    const line = (x: typeof before[number], mark = "  ") =>
+      `${mark}[${fmt(x.createdAt)}] ${who(x)}: ${x.text ?? `(${x.type.toLowerCase()})`}${x.deletedAt ? " [apagada]" : ""}`;
+    const body = [
+      "Quadrata Atendimento: mensagem exportada",
+      `Cliente: ${contactName}`,
+      `Telefone: ${formatPhone(m.conversation.contact.phone) ?? "-"}`,
+      `Número da empresa: ${m.conversation.connection.name}`,
+      `Data: ${fmt(m.createdAt)}`,
+      `Link interno: /conversas/${m.conversationId}?msg=${m.id}`,
+      "",
+      ...before.reverse().map((x) => line(x)),
+      line({ ...m, author: m.author ? { name: m.author.name } : null } as typeof before[number], "> "),
+      ...after.map((x) => line(x)),
+      "",
+    ].join("\n");
+    return reply
+      .header("Content-Type", "text/plain; charset=utf-8")
+      .header("Content-Disposition", `attachment; filename="mensagem-${m.createdAt.toISOString().slice(0, 10)}.txt"`)
+      .send(body);
+  });
+
+  app.get<{ Params: { id: string }; Querystring: { download?: string } }>("/media/:id", async (req, reply) => {
     const media = await prisma.media.findUnique({ where: { id: req.params.id } });
     if (!media) throw notFound("Arquivo não encontrado");
     const name = encodeURIComponent(media.fileName ?? "arquivo");
     // Só abre no navegador tipos seguros; o resto (HTML, SVG...) é sempre baixado.
-    const safeInline = /^(image\/(jpeg|png|webp|gif)|audio\/.+|video\/mp4|application\/pdf)$/.test(media.mimeType);
+    const safeInline = !req.query.download && /^(image\/(jpeg|png|webp|gif)|audio\/.+|video\/mp4|application\/pdf)$/.test(media.mimeType);
     return reply
       .header("Content-Type", media.mimeType)
       .header("Content-Length", media.size)

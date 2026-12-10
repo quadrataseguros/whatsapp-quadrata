@@ -6,6 +6,8 @@ import { PostgresAuthStore } from "./auth-store.js";
 import { BaileysProvider } from "./baileys-provider.js";
 import type {
   DeliveryStatus,
+  MessageChange,
+  QuotedRef,
   IncomingMessage,
   OutgoingContent,
   ProviderFactory,
@@ -30,6 +32,8 @@ export class WhatsAppManager {
   messageHandler: ((connectionId: string, msg: IncomingMessage) => Promise<unknown>) | undefined;
   /** Quem atualiza os tiques de entrega e leitura. */
   deliveryHandler: ((externalId: string, status: DeliveryStatus) => Promise<unknown>) | undefined;
+  /** Quem registra mensagens apagadas, editadas e reações. */
+  changeHandler: ((connectionId: string, change: MessageChange) => Promise<unknown>) | undefined;
 
   constructor(
     private readonly prisma: PrismaClient,
@@ -101,6 +105,9 @@ export class WhatsAppManager {
         onDeliveryStatus: async (externalId, status) => {
           if (this.deliveryHandler) await this.deliveryHandler(externalId, status);
         },
+        onMessageChange: async (change) => {
+          if (this.changeHandler) await this.changeHandler(connectionId, change);
+        },
       });
       this.providers.set(connectionId, provider);
     }
@@ -131,12 +138,20 @@ export class WhatsAppManager {
     return this.providers.get(connectionId)?.state;
   }
 
-  async send(connectionId: string, chatJid: string, content: OutgoingContent) {
+  private connected(connectionId: string) {
     const provider = this.providers.get(connectionId);
     if (!provider || provider.state.status !== "CONNECTED") {
       throw new Error("O número está desconectado. Peça ao administrador para conectar em Conexões.");
     }
-    return provider.send(chatJid, content);
+    return provider;
+  }
+
+  async send(connectionId: string, chatJid: string, content: OutgoingContent, opts?: { quoted?: QuotedRef }) {
+    return this.connected(connectionId).send(chatJid, content, opts);
+  }
+
+  async react(connectionId: string, chatJid: string, target: QuotedRef, emoji: string) {
+    return this.connected(connectionId).react(chatJid, target, emoji);
   }
 
   async getProfilePicture(connectionId: string, chatJid: string) {

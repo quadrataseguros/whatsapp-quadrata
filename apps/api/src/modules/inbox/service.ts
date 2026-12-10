@@ -1,7 +1,14 @@
 import type { Logger } from "pino";
 import type { PrismaClient } from "../../lib/prisma.js";
 import { badRequest, notFound } from "../../lib/errors.js";
-import type { DeliveryStatus, IncomingMessage, MessageKind, OutgoingContent } from "../whatsapp/provider.js";
+import type {
+  DeliveryStatus,
+  IncomingMessage,
+  MessageChange,
+  MessageKind,
+  OutgoingContent,
+  QuotedRef,
+} from "../whatsapp/provider.js";
 
 type DbMessageType = "TEXT" | "IMAGE" | "AUDIO" | "VIDEO" | "DOCUMENT" | "STICKER" | "OTHER";
 
@@ -35,7 +42,8 @@ export function preview(type: DbMessageType, text?: string | null) {
 }
 
 export interface Sender {
-  send(connectionId: string, chatJid: string, content: OutgoingContent): Promise<{ externalId: string }>;
+  send(connectionId: string, chatJid: string, content: OutgoingContent, opts?: { quoted?: QuotedRef }): Promise<{ externalId: string }>;
+  react(connectionId: string, chatJid: string, target: QuotedRef, emoji: string): Promise<void>;
   /** undefined = não deu para consultar agora; null = contato sem foto. */
   getProfilePicture(
     connectionId: string,
@@ -130,6 +138,8 @@ export class InboxService {
           externalId: msg.externalId,
           status: incoming ? "RECEIVED" : "SENT",
           createdAt: msg.timestamp,
+          forwarded: !!msg.forwarded,
+          quotedId: msg.quotedExternalId ? await this.idByExternal(msg.quotedExternalId, conversation.id) : null,
         },
       });
     } catch (err) {
@@ -212,8 +222,107 @@ export class InboxService {
     }
     // Só avança: enviada → entregue → lida.
     if ((STATUS_RANK[status] ?? -1) > (STATUS_RANK[msg.status] ?? 99)) {
-      await this.prisma.message.update({ where: { id: msg.id }, data: { status } });
+      const now = new Date();
+      await this.prisma.message.update({
+        where: { id: msg.id },
+        data: {
+          status,
+          ...(status === "DELIVERED" || status === "READ" ? { deliveredAt: msg.deliveredAt ?? now } : {}),
+          ...(status === "READ" ? { readAt: now } : {}),
+        },
+      });
     }
+  }
+
+  private async idByExternal(externalId: string, conversationId: string) {
+    const m = await this.prisma.message.findFirst({ where: { externalId, conversationId }, select: { id: true } });
+    return m?.id ?? null;
+  }
+
+  // ---------------------------------------------------------------- apagadas, editadas, reações
+
+  /**
+   * Aviso do WhatsApp sobre uma mensagem que já está gravada. Nada é apagado
+   * do banco: a mensagem apagada é só marcada, e cada edição guarda a versão anterior.
+   */
+  async applyChange(change: MessageChange) {
+    const msg = await this.prisma.message.findUnique({ where: { externalId: change.externalId } });
+    if (!msg) return "unknown";
+
+    if (change.kind === "revoked") {
+      if (msg.deletedAt) return "ignored";
+      await this.prisma.message.update({ where: { id: msg.id }, data: { deletedAt: change.at } });
+      return "revoked";
+    }
+
+    if (change.kind === "edited") {
+      if ((msg.text ?? "") === change.text) return "ignored";
+      await this.prisma.$transaction([
+        this.prisma.messageVersion.create({
+          data: { messageId: msg.id, text: msg.text, createdAt: msg.editedAt ?? msg.createdAt },
+        }),
+        this.prisma.message.update({ where: { id: msg.id }, data: { text: change.text, editedAt: change.at } }),
+      ]);
+      return "edited";
+    }
+
+    const actor = change.fromMe ? "company" : "contact";
+    if (!change.emoji) {
+      await this.prisma.messageReaction.deleteMany({ where: { messageId: msg.id, actor } });
+      return "reaction";
+    }
+    const existing = await this.prisma.messageReaction.findUnique({ where: { messageId_actor: { messageId: msg.id, actor } } });
+    // Eco de uma reação feita pelo painel: mantém quem reagiu.
+    if (existing?.emoji === change.emoji) return "ignored";
+    await this.prisma.messageReaction.upsert({
+      where: { messageId_actor: { messageId: msg.id, actor } },
+      create: { messageId: msg.id, actor, emoji: change.emoji },
+      update: { emoji: change.emoji, userId: null, createdAt: new Date() },
+    });
+    return "reaction";
+  }
+
+  /** Reação do atendente, enviada ao cliente. Emoji vazio remove. */
+  async react(messageId: string, actor: Actor, emoji: string) {
+    const msg = await this.prisma.message.findUnique({ where: { id: messageId }, include: { conversation: true } });
+    if (!msg) throw notFound("Mensagem não encontrada");
+    if (msg.isNote || !msg.externalId) throw badRequest("Não dá para reagir a esta mensagem");
+    await this.sender.react(msg.conversation.connectionId, msg.conversation.chatJid, this.quotedRef(msg), emoji);
+    if (!emoji) {
+      await this.prisma.messageReaction.deleteMany({ where: { messageId, actor: "company" } });
+      return;
+    }
+    await this.prisma.messageReaction.upsert({
+      where: { messageId_actor: { messageId, actor: "company" } },
+      create: { messageId, actor: "company", userId: actor.id, emoji },
+      update: { emoji, userId: actor.id, createdAt: new Date() },
+    });
+  }
+
+  private quotedRef(m: { externalId: string | null; direction: "IN" | "OUT"; text: string | null }): QuotedRef {
+    return { externalId: m.externalId!, fromMe: m.direction === "OUT", text: m.text ?? undefined };
+  }
+
+  /** Encaminha uma mensagem (texto ou arquivo) para outras conversas, sem assinatura. */
+  async forward(messageId: string, actor: Actor, conversationIds: string[]) {
+    const msg = await this.prisma.message.findUnique({ where: { id: messageId }, include: { media: true } });
+    if (!msg) throw notFound("Mensagem não encontrada");
+    if (msg.isNote) throw badRequest("Notas internas não podem ser encaminhadas");
+    if (!msg.text && !msg.media) throw badRequest("Esta mensagem não tem conteúdo para encaminhar");
+    const results = [];
+    for (const id of [...new Set(conversationIds)]) {
+      const input = msg.media
+        ? {
+            type: "file" as const,
+            data: Buffer.from(msg.media.data),
+            mimeType: msg.media.mimeType,
+            fileName: msg.media.fileName ?? undefined,
+            caption: msg.text ?? undefined,
+          }
+        : { type: "text" as const, text: msg.text! };
+      results.push(await this.send(id, actor, input, { forwarded: true }));
+    }
+    return results;
   }
 
   // ---------------------------------------------------------------- envio
@@ -230,9 +339,18 @@ export class InboxService {
     input:
       | { type: "text"; text: string }
       | { type: "file"; data: Buffer; mimeType: string; fileName?: string; caption?: string },
+    opts: { quotedMessageId?: string; forwarded?: boolean } = {},
   ) {
     const conv = await this.loadConversation(conversationId);
     await this.ensureMayStart(conv);
+    // Encaminhada vai como o original, sem assinatura.
+    const sign = (t?: string) => (opts.forwarded ? t : signed(actor.name, t));
+    let quoted: { id: string; ref: QuotedRef } | undefined;
+    if (opts.quotedMessageId) {
+      const q = await this.prisma.message.findFirst({ where: { id: opts.quotedMessageId, conversationId: conv.id } });
+      if (!q || !q.externalId || q.isNote) throw badRequest("Mensagem citada não encontrada");
+      quoted = { id: q.id, ref: this.quotedRef(q) };
+    }
 
     let content: OutgoingContent;
     let type: DbMessageType;
@@ -242,13 +360,13 @@ export class InboxService {
     if (input.type === "text") {
       text = input.text.trim();
       if (!text) throw badRequest("Escreva uma mensagem");
-      content = { type: "text", text: signed(actor.name, text) };
+      content = { type: "text", text: sign(text)! };
       type = "TEXT";
     } else {
       const kind = fileKind(input.mimeType);
       type = KIND_TO_TYPE[kind];
       text = input.caption?.trim() || undefined;
-      content = { type: kind, data: input.data, mimeType: input.mimeType, fileName: input.fileName, caption: signed(actor.name, text) };
+      content = { type: kind, data: input.data, mimeType: input.mimeType, fileName: input.fileName, caption: sign(text) };
       const media = await this.prisma.media.create({
         data: { mimeType: input.mimeType, fileName: input.fileName, size: input.data.length, data: new Uint8Array(input.data) },
       });
@@ -256,7 +374,17 @@ export class InboxService {
     }
 
     const message = await this.prisma.message.create({
-      data: { conversationId: conv.id, direction: "OUT", type, text, status: "PENDING", authorId: actor.id, mediaId },
+      data: {
+        conversationId: conv.id,
+        direction: "OUT",
+        type,
+        text,
+        status: "PENDING",
+        authorId: actor.id,
+        mediaId,
+        quotedId: quoted?.id,
+        forwarded: !!opts.forwarded,
+      },
     });
 
     // Responder conversa sem dono: ela passa a ser de quem respondeu.
@@ -264,7 +392,7 @@ export class InboxService {
 
     let result;
     try {
-      const { externalId } = await this.sender.send(conv.connectionId, conv.chatJid, content);
+      const { externalId } = await this.sender.send(conv.connectionId, conv.chatJid, content, { quoted: quoted?.ref });
       result = await this.prisma.message.update({ where: { id: message.id }, data: { externalId, status: "SENT" } });
     } catch (err) {
       const error = err instanceof Error ? err.message : "Falha ao enviar";

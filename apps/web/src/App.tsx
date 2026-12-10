@@ -10,6 +10,7 @@ import { QuickRepliesPage } from "./pages/QuickRepliesPage";
 import { ContactsPage } from "./pages/ContactsPage";
 import { PipelinePage } from "./pages/PipelinePage";
 import { BotPage } from "./pages/BotPage";
+import { StatsPage } from "./pages/StatsPage";
 
 export function App() {
   const { user, loading } = useAuth();
@@ -32,6 +33,7 @@ export function App() {
         <Route path="atendentes" element={user.role === "ADMIN" ? <UsersPage /> : <Navigate to="/" replace />} />
         <Route path="conexoes" element={user.role === "ADMIN" ? <ConnectionsPage /> : <Navigate to="/" replace />} />
         <Route path="robo" element={user.role === "ADMIN" ? <BotPage /> : <Navigate to="/" replace />} />
+        <Route path="estatisticas" element={user.role === "ADMIN" ? <StatsPage /> : <Navigate to="/" replace />} />
         <Route path="funil" element={<PipelinePage />} />
         <Route path="contatos" element={<ContactsPage />} />
         <Route path="respostas-rapidas" element={<QuickRepliesPage />} />

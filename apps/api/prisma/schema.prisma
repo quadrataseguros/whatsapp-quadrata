@@ -32,6 +32,10 @@ model User {
   quickReplies          QuickReply[]
   deals                 Deal[]
   reactions             MessageReaction[]
+  assignedTickets       Ticket[]       @relation("ticketAssignee")
+  closedTickets         Ticket[]       @relation("ticketCloser")
+  /// Última requisição com o painel aberto (painel "Agora").
+  lastSeenAt   DateTime? @map("last_seen_at")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -144,6 +148,7 @@ model Conversation {
   assignedTo User?      @relation("assignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   messages   Message[]
+  tickets    Ticket[]
 
   @@unique([connectionId, contactId])
   @@index([status, assignedToId, lastMessageAt])
@@ -201,6 +206,8 @@ model Message {
   forwarded      Boolean          @default(false)
   deliveredAt    DateTime?        @map("delivered_at")
   readAt         DateTime?        @map("read_at")
+  /// Chamado (protocolo) a que a mensagem pertence.
+  ticketId       String?          @map("ticket_id")
   createdAt      DateTime         @default(now()) @map("created_at")
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
@@ -210,8 +217,11 @@ model Message {
   quotedBy     Message[]    @relation("quote")
   versions     MessageVersion[]
   reactions    MessageReaction[]
+  ticket       Ticket?      @relation(fields: [ticketId], references: [id], onDelete: SetNull)
 
   @@index([conversationId, createdAt])
+  @@index([ticketId])
+  @@index([createdAt])
   @@map("messages")
 }
 
@@ -330,6 +340,7 @@ model Department {
   active        Boolean        @default(true)
   createdAt     DateTime       @default(now()) @map("created_at")
   conversations Conversation[]
+  tickets       Ticket[]
 
   @@map("departments")
 }
@@ -380,4 +391,36 @@ model MessageReaction {
 
   @@unique([messageId, actor])
   @@map("message_reactions")
+}
+
+/// Chamado: um ciclo de atendimento, de quando o cliente escreve (ou o
+/// atendente puxa a conversa) até o arquivamento. Base das estatísticas.
+/// Só pode haver um chamado aberto por conversa (índice parcial na migração).
+model Ticket {
+  id             String    @id @default(uuid())
+  /// Número sequencial; o protocolo exibido é ANO-NNNNNN.
+  number         Int       @unique @default(autoincrement())
+  conversationId String    @map("conversation_id")
+  /// "client" (cliente escreveu) ou "agent" (atendente iniciou).
+  origin         String    @default("client")
+  openedAt       DateTime  @map("opened_at")
+  closedAt       DateTime? @map("closed_at")
+  closedById     String?   @map("closed_by_id")
+  /// Quando o robô passou o cliente para a equipe (opção escolhida no menu).
+  botHandoffAt   DateTime? @map("bot_handoff_at")
+  /// Atendente e departamento do chamado (atualizados enquanto está aberto).
+  assignedToId   String?   @map("assigned_to_id")
+  departmentId   String?   @map("department_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  assignedTo   User?        @relation("ticketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  closedBy     User?        @relation("ticketCloser", fields: [closedById], references: [id], onDelete: SetNull)
+  department   Department?  @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  messages     Message[]
+
+  @@index([openedAt])
+  @@index([closedAt])
+  @@index([conversationId, openedAt])
+  @@map("tickets")
 }

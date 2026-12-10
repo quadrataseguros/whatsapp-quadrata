@@ -12,7 +12,8 @@ Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 | 3. Inbox compartilhada | Receber e enviar mensagens, atribuir e transferir conversas | ✅ pronta |
 | 4. Completar o MVP | Contatos, tags, opt-in, funil Kanban, notificações, histórico | ✅ pronta |
 | 5. Robô de triagem | Departamentos, expediente, feriados e menu automático fora do horário | ✅ pronta |
-| 6. Ações na mensagem | Apagadas e editadas pelo cliente, reagir, responder, copiar, encaminhar, compartilhar, baixar, informações | ✅ pronta (aguardando validação) |
+| 6. Ações na mensagem | Apagadas e editadas pelo cliente, reagir, responder, copiar, encaminhar, compartilhar, baixar, informações | ✅ pronta |
+| 7. Estatísticas | Chamados com protocolo, tempos com média e mediana, painel Agora, parados, por departamento, exportação | ✅ pronta (aguardando validação) |
 
 ### O que a etapa 1 entrega
 - Login com e-mail e senha (sessão em cookie httpOnly de 12 horas).
@@ -113,6 +114,26 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 3. Passe o mouse numa mensagem, clique em ▾ e reaja com 👍: o celular recebe a reação.
 4. Escolha **Responder**, escreva e envie: no celular chega como resposta citada.
 5. **Encaminhar** para outra conversa e **Informações** para ver os horários de entrega e leitura.
+
+### O que a etapa 7 entrega
+- **Chamados com protocolo:** cada atendimento vira um chamado, do momento em que o cliente escreve (ou o atendente puxa a conversa) até o arquivamento. O protocolo (ex.: `2026-000123`) aparece no topo da conversa. Na primeira subida, o histórico que já existia é reconstruído a partir das mensagens e dos arquivamentos.
+- **Menu Estatísticas** (só administradores), aba **Visão geral** (RQ-EST-01 a 07, 09, 10 e 14):
+  - Chamados abertos e fechados, contatos únicos e mensagens (enviadas e recebidas), com gráfico por dia.
+  - 1º tempo de espera, 1º tempo de espera após o robô, tempo médio de espera e TMA, sempre com **média e mediana**, no formato `Xh Ym`. Notas internas e mensagens do robô não contam como resposta.
+  - Filtros: período (hoje, 7 dias, 30 dias, este mês ou personalizado), atendente, departamento, número e tag. O departamento faz o papel de "assunto".
+  - Clicar em qualquer número abre a lista dos chamados que formam esse número, com link para a conversa.
+  - Tabelas por departamento e por atendente; clicar numa linha aplica o filtro.
+  - Exportar em **XLSX** (aba Chamados e aba Resumo) e **CSV** (separador `;`, abre direto no Excel), com uma linha por chamado.
+- **Aba Agora** (RQ-EST-08): atendentes online ou offline (online = painel aberto nos últimos 2 minutos), chamados abertos de cada um e o mais antigo, fila sem atendente por departamento. Atualiza a cada 5 segundos.
+- **Aba Parados** (RQ-EST-13): chamados abertos há mais de X horas (começa em 24h, configurável), agrupados por atendente. O menu mostra um contador vermelho quando há chamados parados.
+- Os dias seguem o fuso de São Paulo. Os tempos são corridos (contar só o horário comercial é P2).
+
+#### Como testar a etapa 7
+1. Entre como administrador e abra **Estatísticas**. Os chamados antigos já aparecem, reconstruídos do histórico.
+2. Do celular de teste, mande uma mensagem. Abra a conversa: o topo mostra o protocolo. Responda e arquive.
+3. Volte às estatísticas com o período "Hoje": abertos, fechados, 1º tempo de espera e TMA mudaram. Clique em "Chamados fechados" para ver o chamado.
+4. Exporte em XLSX e CSV e abra no Excel.
+5. Aba **Agora**: veja quem está online. Aba **Parados**: mude o limite para 1 hora e salve.
 
 ## Estrutura
 

@@ -1,5 +1,6 @@
 import type { Logger } from "pino";
 import type { PrismaClient } from "../../lib/prisma.js";
+import { TicketService } from "../stats/tickets.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import type {
   DeliveryStatus,
@@ -65,13 +66,16 @@ export class InboxService {
   /** Espera antes de gravar uma mensagem "enviada por nós", para não duplicar o eco de um envio feito pelo próprio sistema. */
   echoDelayMs = 1500;
   /** Robô de triagem (ligado em app.ts). */
+  readonly tickets: TicketService;
   bot?: { handle(conversationId: string, text: string | undefined, previousIncomingAt: Date | null): Promise<unknown> };
 
   constructor(
     private readonly prisma: PrismaClient,
     private readonly sender: Sender,
     private readonly logger: Logger,
-  ) {}
+  ) {
+    this.tickets = new TicketService(prisma);
+  }
 
   // ---------------------------------------------------------------- recebimento
 
@@ -127,11 +131,17 @@ export class InboxService {
       },
     });
 
+    // Cliente escreveu: abre chamado se não houver. Mensagem do celular entra no chamado aberto, se houver.
+    const ticket = incoming
+      ? await this.tickets.ensureOpen(conversation.id, msg.timestamp, "client")
+      : await this.tickets.current(conversation.id);
+
     let message;
     try {
       message = await this.prisma.message.create({
         data: {
           conversationId: conversation.id,
+          ticketId: ticket?.id ?? null,
           direction: incoming ? "IN" : "OUT",
           type,
           text: msg.text,
@@ -373,9 +383,11 @@ export class InboxService {
       mediaId = media.id;
     }
 
+    const ticket = await this.tickets.ensureOpen(conv.id, new Date(), "agent");
     const message = await this.prisma.message.create({
       data: {
         conversationId: conv.id,
+        ticketId: ticket.id,
         direction: "OUT",
         type,
         text,
@@ -424,11 +436,14 @@ export class InboxService {
   }
 
   /** Mensagem do robô: texto simples, sem assinatura e sem mudar o dono da conversa. */
-  async sendBot(conversationId: string, text: string) {
+  async sendBot(conversationId: string, text: string, opts: { handoff?: boolean } = {}) {
     const conv = await this.loadConversation(conversationId);
+    const ticket = await this.tickets.current(conv.id);
     const message = await this.prisma.message.create({
-      data: { conversationId: conv.id, direction: "OUT", type: "TEXT", text, status: "PENDING", isBot: true },
+      data: { conversationId: conv.id, ticketId: ticket?.id ?? null, direction: "OUT", type: "TEXT", text, status: "PENDING", isBot: true },
     });
+    // Opção escolhida no menu: daqui em diante o cliente espera a equipe.
+    if (opts.handoff && ticket) await this.tickets.markHandoff(ticket.id, message.createdAt);
     try {
       const { externalId } = await this.sender.send(conv.connectionId, conv.chatJid, { type: "text", text });
       await this.prisma.message.update({ where: { id: message.id }, data: { externalId, status: "SENT" } });
@@ -452,6 +467,7 @@ export class InboxService {
     ]);
     if (departmentId && !to) throw badRequest("Departamento não encontrado");
     const updated = await this.prisma.conversation.update({ where: { id: conv.id }, data: { departmentId } });
+    await this.tickets.sync(conv.id, { departmentId });
     await this.event("DEPARTMENT_CHANGED", conv.id, actor, { fromName: from?.name ?? null, toName: to?.name ?? null });
     return updated;
   }
@@ -460,8 +476,9 @@ export class InboxService {
     const conv = await this.loadConversation(conversationId);
     const t = text.trim();
     if (!t) throw badRequest("Escreva a nota");
+    const ticket = await this.tickets.current(conv.id);
     return this.prisma.message.create({
-      data: { conversationId: conv.id, direction: "OUT", type: "TEXT", text: t, status: "SENT", isNote: true, authorId: actor.id },
+      data: { conversationId: conv.id, ticketId: ticket?.id ?? null, direction: "OUT", type: "TEXT", text: t, status: "SENT", isNote: true, authorId: actor.id },
     });
   }
 
@@ -483,6 +500,7 @@ export class InboxService {
       where: { id: conv.id },
       data: { assignedToId: userId },
     });
+    await this.tickets.sync(conv.id, { assignedToId: userId });
     const type = !userId ? "UNASSIGNED" : previous ? "TRANSFERRED" : "ASSIGNED";
     await this.event(type, conv.id, actor, {
       fromId: previous?.id ?? null,
@@ -501,6 +519,7 @@ export class InboxService {
       data: { status: "ARCHIVED", unreadCount: 0 },
     });
     await this.event("ARCHIVED", conv.id, actor);
+    await this.tickets.close(conv.id, new Date(), actor.id);
     return updated;
   }
 

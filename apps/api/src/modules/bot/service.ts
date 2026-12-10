@@ -193,7 +193,7 @@ export class BotService {
       const config = await this.getConfig();
       const option = text ? matchBotOption(config.options, text) : null;
       if (option) {
-        await this.inbox.sendBot(conv.id, option.reply);
+        await this.inbox.sendBot(conv.id, option.reply, { handoff: true });
         if (option.tagName) await this.applyTag(conv.contactId, option.tagName);
         if (option.departmentId && option.departmentId !== conv.departmentId) {
           await this.inbox.setDepartment(conv.id, { id: null, name: BOT_ACTOR_NAME }, option.departmentId);

@@ -38,6 +38,8 @@ declare module "fastify" {
   }
 }
 
+const PRESENCE_WRITE_MS = 30_000;
+
 export async function registerAuth(app: FastifyInstance, opts: { secret: string; secureCookie: boolean }) {
   await app.register(fastifyCookie);
   await app.register(fastifyJwt, {
@@ -78,6 +80,10 @@ export async function registerAuth(app: FastifyInstance, opts: { secret: string;
       throw unauthorized("Sua sessão expirou. Faça login novamente.");
     }
     req.currentUser = { id: user.id, role: user.role, name: user.name, email: user.email };
+    // Presença para o painel "Agora": grava no máximo a cada 30 segundos.
+    if (!user.lastSeenAt || Date.now() - user.lastSeenAt.getTime() > PRESENCE_WRITE_MS) {
+      await app.prisma.user.update({ where: { id: user.id }, data: { lastSeenAt: new Date() } });
+    }
   });
 
   app.decorate("requireAdmin", async (req: FastifyRequest, reply: FastifyReply) => {

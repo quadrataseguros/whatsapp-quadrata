@@ -556,3 +556,124 @@ export function matchBotOption<T extends { keywords: string[] }>(options: T[], t
 }
 
 export const BOT_MENU_WORDS = ["0", "zero", "menu", "voltar", "inicio"];
+
+// ---------------------------------------------------------------- estatísticas (etapa 7)
+
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Data inválida (use AAAA-MM-DD)");
+
+/** Filtros das estatísticas. Datas são dias de São Paulo, com o "até" incluído. */
+export const statsQuerySchema = z
+  .object({
+    from: isoDay,
+    to: isoDay,
+    userId: z.guid().optional(),
+    departmentId: z.guid().optional(),
+    connectionId: z.guid().optional(),
+    tagId: z.guid().optional(),
+  })
+  .refine((q) => q.from <= q.to, { message: "A data inicial precisa ser antes da final", path: ["to"] });
+export type StatsQuery = z.infer<typeof statsQuerySchema>;
+
+export const STATS_METRICS = [
+  "opened",
+  "closed",
+  "contacts",
+  "messages",
+  "firstWait",
+  "firstWaitAfterBot",
+  "wait",
+  "handle",
+] as const;
+export type StatsMetric = (typeof STATS_METRICS)[number];
+
+export const statsListQuerySchema = z.object({ metric: z.enum(STATS_METRICS) });
+
+export const statsSettingsSchema = z.object({
+  agedHours: z.number().int().min(1, "Mínimo de 1 hora").max(24 * 60, "Máximo de 60 dias"),
+});
+export type StatsSettings = z.infer<typeof statsSettingsSchema>;
+export const DEFAULT_STATS_SETTINGS: StatsSettings = { agedHours: 24 };
+
+/** Média e mediana em milissegundos (null quando não há nenhum caso). */
+export interface DurationStat {
+  mean: number | null;
+  median: number | null;
+  count: number;
+}
+
+export interface StatsGroupRow {
+  id: string | null;
+  name: string;
+  opened: number;
+  closed: number;
+  messages: number;
+  firstWait: DurationStat;
+  wait: DurationStat;
+  handle: DurationStat;
+}
+
+export interface StatsSummary {
+  from: string;
+  to: string;
+  opened: number;
+  closed: number;
+  contacts: number;
+  messages: { total: number; sent: number; received: number };
+  firstWait: DurationStat;
+  firstWaitAfterBot: DurationStat;
+  wait: DurationStat;
+  handle: DurationStat;
+  daily: { date: string; opened: number; closed: number; sent: number; received: number }[];
+  departments: StatsGroupRow[];
+  agents: StatsGroupRow[];
+}
+
+export interface StatsTicketRow {
+  id: string;
+  protocol: string;
+  conversationId: string;
+  contactName: string;
+  contactPhone: string | null;
+  connectionName: string;
+  departmentName: string | null;
+  assigneeName: string | null;
+  origin: "client" | "agent";
+  openedAt: string;
+  closedAt: string | null;
+  firstWaitMs: number | null;
+  firstWaitAfterBotMs: number | null;
+  waitMeanMs: number | null;
+  handleMs: number | null;
+  received: number;
+  sent: number;
+  tags: string[];
+}
+
+export interface StatsNowAgent {
+  id: string;
+  name: string;
+  online: boolean;
+  lastSeenAt: string | null;
+  openTickets: number;
+  oldestOpenedAt: string | null;
+}
+
+export interface StatsNow {
+  agents: StatsNowAgent[];
+  queue: { departmentId: string | null; name: string; count: number }[];
+  openTotal: number;
+  unassignedTotal: number;
+  agedTotal: number;
+  agedHours: number;
+}
+
+/** Duração no formato "Xh Ym" ("Zs" abaixo de 1 minuto). */
+export function formatDuration(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  const totalSec = Math.max(0, Math.round(ms / 1000));
+  if (totalSec < 60) return `${totalSec}s`;
+  const totalMin = Math.floor(totalSec / 60);
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}

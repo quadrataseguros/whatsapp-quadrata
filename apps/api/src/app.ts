@@ -22,6 +22,8 @@ import { contactRoutes } from "./modules/contacts/routes.js";
 import { pipelineRoutes } from "./modules/pipeline/routes.js";
 import { BotService } from "./modules/bot/service.js";
 import { botRoutes } from "./modules/bot/routes.js";
+import { StatsService } from "./modules/stats/service.js";
+import { statsRoutes } from "./modules/stats/routes.js";
 import fastifyMultipart from "@fastify/multipart";
 
 declare module "fastify" {
@@ -31,6 +33,7 @@ declare module "fastify" {
     whatsapp: WhatsAppManager;
     inbox: InboxService;
     bot: BotService;
+    stats: StatsService;
   }
 }
 
@@ -72,6 +75,7 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
   const bot = new BotService(prisma, inbox, whatsappLogger);
   inbox.bot = bot;
   app.decorate("bot", bot);
+  app.decorate("stats", new StatsService(prisma));
   app.addHook("onClose", async () => {
     await whatsapp.shutdown();
   });
@@ -106,6 +110,7 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
       await api.register(contactRoutes);
       await api.register(pipelineRoutes);
       await api.register(botRoutes);
+      await api.register(statsRoutes);
     },
     { prefix: "/api" },
   );

@@ -16,6 +16,15 @@ const admin = await bootstrapAdmin(prisma, {
 if (admin === "created") app.log.info("primeiro administrador criado a partir de ADMIN_EMAIL");
 if (admin === "missing-env") app.log.warn("nenhum usuário no banco: defina ADMIN_EMAIL e ADMIN_PASSWORD");
 
+// Etapa 7: na primeira subida, monta os chamados a partir do histórico.
+try {
+  const botConfig = await app.bot.getConfig();
+  const rebuilt = await app.inbox.tickets.backfillIfEmpty({ botWelcome: botConfig.welcome });
+  if (rebuilt > 0) app.log.info({ tickets: rebuilt }, "chamados do histórico reconstruídos");
+} catch (err) {
+  app.log.error({ err }, "falha ao reconstruir os chamados do histórico");
+}
+
 const shutdown = async (signal: string) => {
   app.log.info({ signal }, "encerrando");
   await app.close();

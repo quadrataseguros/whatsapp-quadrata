@@ -14,7 +14,7 @@ Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 | 5. Robô de triagem | Departamentos, expediente, feriados e menu automático fora do horário | ✅ pronta |
 | 6. Ações na mensagem | Apagadas e editadas pelo cliente, reagir, responder, copiar, encaminhar, compartilhar, baixar, informações | ✅ pronta |
 | 7. Estatísticas | Chamados com protocolo, tempos com média e mediana, painel Agora, parados, por departamento, exportação | ✅ pronta |
-| 8. Importação do Digisac | Contatos, tags e respostas rápidas lidos pela API do Digisac, com prévia | ✅ pronta (aguardando validação) |
+| 8. Importação do Digisac | Contatos, tags, respostas rápidas e histórico de conversas (só textos) lidos pela API do Digisac, com prévia | ✅ pronta (aguardando validação) |
 
 ### O que a etapa 1 entrega
 - Login com e-mail e senha (sessão em cookie httpOnly de 12 horas).
@@ -150,14 +150,24 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - Você informa o endereço da conta e um token pessoal (Digisac › Conta › API › Tokens de acesso pessoal). O token fica só na memória durante a leitura: não é salvo, não aparece no log e some da tela.
 - **Prévia antes de gravar:** contatos novos, existentes que ganham dados ou tags, sem mudança, duplicados do Digisac (juntados em um só) e sem telefone válido (grupos, por exemplo), mais as tags e respostas rápidas novas.
 - **Regras:** telefone padronizado (E.164); contato que já existe aqui só ganha o que está vazio (nome, nome do WhatsApp, e-mail) e as tags que faltam; nada que a equipe editou é sobrescrito. Tags com o mesmo nome e cor. Respostas rápidas com atalho gerado do título (ex.: "Dados Pix" → `/dados-pix`); texto igual a uma que já existe não é repetido.
-- Pode rodar de novo sem duplicar. O histórico de conversas não é importado.
+- Pode rodar de novo sem duplicar.
+
+### Histórico de conversas do Digisac (só textos)
+- Opcional, na mesma tela: marque "Trazer também o histórico das conversas", escolha a conexão daqui que recebe as conversas e o período (3, 6, 12 ou 24 meses, ou tudo).
+- **Prévia:** mensagens lidas no período, novas, já importadas antes, conversas, notas internas, arquivos, mensagens de grupos (ficam de fora), atendentes reconhecidos e as mensagens mais recentes para conferir.
+- **Como entra:** cada mensagem vai para a conversa do contato, com data, hora, lado (cliente ou equipe) e quem respondeu. O atendente do Digisac vira o daqui quando o e-mail ou o nome batem; senão, aparece só o nome. Notas internas continuam notas; mensagens do robô continuam do robô. A assinatura que o Digisac grava na primeira linha sai, porque o nome já aparece no balão.
+- Fotos, áudios, vídeos e documentos entram como aviso (ex.: "[📄 Documento — não importado]") com a legenda, sem o arquivo. Registros de abertura e fechamento de chamado do Digisac ficam de fora.
+- Conversa nova entra **arquivada** e sem não lidas; conversa que já existe só ganha as mensagens antigas, sem mudar status, dono ou não lidas. Nada é enviado pelo WhatsApp.
+- As mensagens importadas levam a etiqueta "Digisac" no balão, não aceitam reação nem citação (não existem no WhatsApp deste aparelho) e ficam **fora das estatísticas** (não pertencem a nenhum chamado).
+- Sem duplicar: cada mensagem guarda o id do Digisac. A leitura para em 300 mil mensagens por rodada; se a prévia avisar, importe e rode de novo com período menor.
 
 #### Como testar a importação
 1. No Digisac, crie um token pessoal de API.
 2. No painel, vá em Contatos › **Importar do Digisac**, cole o endereço e o token e clique em "Ler dados e gerar prévia".
 3. Confira os números e alguns contatos novos; clique em **Confirmar importação**.
 4. Veja os contatos com tags em Contatos e as respostas em Respostas rápidas. Rode de novo: a prévia mostra tudo "sem mudança".
-5. Apague o token no Digisac.
+5. Para o histórico, rode de novo marcando "Trazer também o histórico das conversas" (comece com 3 meses). Confira as mensagens de exemplo na prévia, confirme e abra uma conversa em Conversas › Arquivadas: as mensagens aparecem com a etiqueta "Digisac".
+6. Apague o token no Digisac.
 
 ## Estrutura
 

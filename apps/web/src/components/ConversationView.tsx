@@ -478,9 +478,9 @@ function Bubble({
           ▾
         </button>
         {menu}
-        {m.isNote && <div className="mb-1 text-xs font-semibold text-amber-800">Nota interna · {m.author?.name}</div>}
+        {m.isNote && <div className="mb-1 text-xs font-semibold text-amber-800">Nota interna · {m.author?.name ?? m.importedAuthor}</div>}
         {!m.isNote && out && (
-          <div className="mb-1 text-sm font-bold italic text-slate-900">{m.isBot ? "🤖 Robô" : (m.author?.name ?? "Pelo celular")}</div>
+          <div className="mb-1 text-sm font-bold italic text-slate-900">{m.isBot ? "🤖 Robô" : (m.author?.name ?? m.importedAuthor ?? (m.imported ? "Equipe" : "Pelo celular"))}</div>
         )}
         {m.forwarded && <div className="mb-1 text-xs italic text-slate-500">↪ Encaminhada</div>}
         {m.quoted && (
@@ -523,8 +523,13 @@ function Bubble({
               Editada
             </button>
           )}
+          {m.imported && (
+            <span className="rounded bg-slate-200/70 px-1 text-[10px] font-medium text-slate-600" title="Histórico importado do Digisac">
+              Digisac
+            </span>
+          )}
           {formatTime(m.createdAt)}
-          {out && !m.isNote && m.status !== "FAILED" && TICKS[m.status] && (
+          {out && !m.isNote && !m.imported && m.status !== "FAILED" && TICKS[m.status] && (
             <span className={TICKS[m.status]!.className}>{TICKS[m.status]!.label}</span>
           )}
           {m.status === "FAILED" && <span className="text-red-600">falhou</span>}

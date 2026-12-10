@@ -24,6 +24,8 @@ import { BotService } from "./modules/bot/service.js";
 import { botRoutes } from "./modules/bot/routes.js";
 import { StatsService } from "./modules/stats/service.js";
 import { statsRoutes } from "./modules/stats/routes.js";
+import { DigisacImportService } from "./modules/digisac/service.js";
+import { digisacRoutes } from "./modules/digisac/routes.js";
 import fastifyMultipart from "@fastify/multipart";
 
 declare module "fastify" {
@@ -34,6 +36,7 @@ declare module "fastify" {
     inbox: InboxService;
     bot: BotService;
     stats: StatsService;
+    digisac: DigisacImportService;
   }
 }
 
@@ -76,6 +79,7 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
   inbox.bot = bot;
   app.decorate("bot", bot);
   app.decorate("stats", new StatsService(prisma));
+  app.decorate("digisac", new DigisacImportService(prisma, whatsappLogger));
   app.addHook("onClose", async () => {
     await whatsapp.shutdown();
   });
@@ -111,6 +115,7 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
       await api.register(pipelineRoutes);
       await api.register(botRoutes);
       await api.register(statsRoutes);
+      await api.register(digisacRoutes);
     },
     { prefix: "/api" },
   );

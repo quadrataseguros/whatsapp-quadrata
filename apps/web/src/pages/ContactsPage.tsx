@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import { useAuth } from "../lib/auth";
 import { formatPhone, type ContactDetail, type ContactSummary, type TagRef } from "@wq/shared";
 import { api } from "../lib/api";
 import { formatListTime } from "../lib/format";
@@ -10,6 +11,7 @@ const box = "rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-b
 
 export function ContactsPage() {
   const [params, setParams] = useSearchParams();
+  const { user } = useAuth();
   const selected = params.get("id");
   const [q, setQ] = useState("");
   const [tag, setTag] = useState("");
@@ -82,9 +84,14 @@ export function ContactsPage() {
               </option>
             ))}
           </select>
+          {user?.role === "ADMIN" && (
+            <Link to="/importar-digisac" className="ml-auto rounded-md border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">
+              Importar do Digisac
+            </Link>
+          )}
           <button
             onClick={() => setCreating((v) => !v)}
-            className="ml-auto rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
+            className={`${user?.role === "ADMIN" ? "" : "ml-auto "}rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700`}
           >
             Novo contato
           </button>

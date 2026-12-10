@@ -20,7 +20,11 @@ export function periodStart(months: number, now = new Date()): Date | null {
 interface Job extends DigisacJob {
   userId: string;
   plan: ImportPlan | null;
+  stopRequested: boolean;
 }
+
+/** Pedido de parada do administrador, checado entre páginas e entre lotes. */
+class StopRequested extends Error {}
 
 const JOB_TTL_MS = 60 * 60 * 1000;
 
@@ -68,6 +72,7 @@ export class DigisacImportService {
       createdAt: new Date().toISOString(),
       userId,
       plan: null,
+      stopRequested: false,
     };
     this.jobs.set(job.id, job);
     const client = new DigisacClient(baseUrl, input.token, this.fetchImpl);
@@ -86,6 +91,7 @@ export class DigisacImportService {
       const rawContacts = await client.list("contacts", {
         include: ["tags"],
         onPage: (page, last) => {
+          if (job.stopRequested) throw new StopRequested();
           job.progress = `Lendo contatos: página ${page} de ${last}…`;
         },
       });
@@ -108,6 +114,7 @@ export class DigisacImportService {
             order: filtered ? [["timestamp", "DESC"]] : undefined,
             maxPages: MESSAGE_MAX_PAGES,
             onPage: (page, last) => {
+              if (job.stopRequested) throw new StopRequested();
               job.progress = `Lendo mensagens: página ${page} de ${last} (${messages.length.toLocaleString("pt-BR")} no período)…`;
             },
             onData: (rows) => {
@@ -131,11 +138,13 @@ export class DigisacImportService {
         plan.preview.messages = plan.messages.preview;
       }
 
+      if (job.stopRequested) return;
       job.plan = plan;
       job.preview = plan.preview;
       job.status = "ready";
       job.progress = "Prévia pronta. Confira e confirme a importação.";
     } catch (err) {
+      if (job.stopRequested) return; // já marcada como parada
       job.status = "error";
       job.error = err instanceof HttpError ? err.message : "Não foi possível ler os dados do Digisac. Confira o endereço e tente de novo.";
       // Sem token e sem dados no log: só o tipo do erro.
@@ -164,7 +173,10 @@ export class DigisacImportService {
     job.status = "applying";
     job.progress = "Importando…";
     const plan = job.plan;
-    void applyPlan(this.prisma, plan, job.userId, (t) => (job.progress = t))
+    void applyPlan(this.prisma, plan, job.userId, (t) => {
+      if (job.stopRequested) throw new StopRequested();
+      job.progress = t;
+    })
       .then((result) => {
         job.result = result;
         job.status = "done";
@@ -172,10 +184,38 @@ export class DigisacImportService {
         job.plan = null;
       })
       .catch((err) => {
+        job.plan = null;
+        if (err instanceof StopRequested) {
+          job.status = "error";
+          job.error = "Importação parada. O que já foi gravado fica; rodar de novo continua de onde parou, sem duplicar.";
+          job.progress = "Parada.";
+          return;
+        }
         job.status = "error";
         job.error = "A importação parou no meio. O que já foi gravado fica; pode rodar de novo, sem duplicar.";
         this.logger.error({ jobId: job.id, error: err instanceof Error ? err.message : "erro" }, "falha ao gravar a importação do Digisac");
       });
+    return publicJob(job);
+  }
+
+  /**
+   * Para a importação. Na leitura ou na prévia nada foi gravado; na gravação,
+   * para entre um lote e outro e o que já entrou fica.
+   */
+  stop(id: string): DigisacJob {
+    const job = this.jobs.get(id);
+    if (!job) throw notFound("Importação não encontrada.");
+    if (job.status === "fetching" || job.status === "ready") {
+      job.stopRequested = true;
+      job.status = "error";
+      job.plan = null;
+      job.preview = null;
+      job.error = "Importação parada. Nada foi gravado.";
+      job.progress = "Parada.";
+    } else if (job.status === "applying") {
+      job.stopRequested = true;
+      job.progress = "Parando depois do lote atual…";
+    }
     return publicJob(job);
   }
 

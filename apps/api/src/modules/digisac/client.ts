@@ -36,6 +36,16 @@ export interface ListOptions {
 }
 const MAX_PAGES = 500;
 
+/** { a: { b: 1 } } → a[b]=1 (formato de consulta usado pela API do Digisac). */
+export function flatten(params: URLSearchParams, prefix: string, value: unknown) {
+  if (value === undefined || value === null) return;
+  if (typeof value === "object") {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) flatten(params, `${prefix}[${k}]`, v);
+    return;
+  }
+  params.append(prefix, String(value));
+}
+
 /** Leitura da API do Digisac (só GET). O token nunca vai para o log. */
 export class DigisacClient {
   constructor(
@@ -47,7 +57,13 @@ export class DigisacClient {
   private async get(path: string, page: number, opts: ListOptions) {
     const extra = { ...(opts.include ? { include: opts.include } : {}), ...(opts.where ? { where: opts.where } : {}), ...(opts.order ? { order: opts.order } : {}) };
     const query = JSON.stringify({ page, perPage: PER_PAGE, ...extra });
-    const url = `${this.baseUrl}/api/v1/${path}?page=${page}&perPage=${PER_PAGE}&query=${encodeURIComponent(query)}`;
+    // O filtro vai nos dois formatos que a API do Digisac aceita: `query` em JSON e
+    // parâmetros no estilo where[campo][$gte]=…&order[0][0]=campo.
+    const params = new URLSearchParams({ page: String(page), perPage: String(PER_PAGE), query });
+    flatten(params, "where", opts.where);
+    flatten(params, "order", opts.order);
+    flatten(params, "include", opts.include);
+    const url = `${this.baseUrl}/api/v1/${path}?${params.toString()}`;
     const res = await this.fetchImpl(url, {
       headers: { Authorization: `Bearer ${this.token}`, Accept: "application/json" },
       signal: AbortSignal.timeout(60_000),

@@ -480,7 +480,7 @@ function Bubble({
         {menu}
         {m.isNote && <div className="mb-1 text-xs font-semibold text-amber-800">Nota interna · {m.author?.name}</div>}
         {!m.isNote && out && (
-          <div className="mb-1 text-xs font-medium text-brand-800">{m.isBot ? "🤖 Robô" : (m.author?.name ?? "Pelo celular")}</div>
+          <div className="mb-1 text-sm font-bold italic text-slate-900">{m.isBot ? "🤖 Robô" : (m.author?.name ?? "Pelo celular")}</div>
         )}
         {m.forwarded && <div className="mb-1 text-xs italic text-slate-500">↪ Encaminhada</div>}
         {m.quoted && (

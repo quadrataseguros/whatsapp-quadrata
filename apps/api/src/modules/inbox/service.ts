@@ -547,45 +547,16 @@ export class InboxService {
   }
 }
 
-// Letras "matemáticas" Unicode: sans-serif negrito itálico (𝘼𝙖). O WhatsApp
-// não tem fontes, então este é o único jeito de mudar o visual do texto.
-const STYLED_UPPER_A = 0x1d63c;
-const STYLED_LOWER_A = 0x1d656;
-
 /**
- * Converte o texto para a letra "moderna itálica".
- * Fica de fora o que o cliente precisa copiar ou clicar: links, e-mails e
- * qualquer palavra com número (telefone, CEP, placa, chave PIX, valores).
- * Acentos e cedilha são mantidos como sinais combinados sobre a letra.
- */
-export function styleText(text: string): string {
-  return text
-    .split(/(\s+)/)
-    .map((token) => {
-      if (!token.trim()) return token;
-      if (/[0-9@/#]|:\/\/|www\.|\.(com|br|net|org|gov|io)\b/i.test(token)) return token;
-      return [...token.normalize("NFD")]
-        .map((ch) => {
-          const c = ch.charCodeAt(0);
-          if (c >= 65 && c <= 90) return String.fromCodePoint(STYLED_UPPER_A + c - 65);
-          if (c >= 97 && c <= 122) return String.fromCodePoint(STYLED_LOWER_A + c - 97);
-          return ch;
-        })
-        .join("");
-    })
-    .join("");
-}
-
-/**
- * Assinatura do atendente: o cliente recebe o nome em negrito na primeira
- * linha e a mensagem embaixo, na letra moderna itálica. No histórico do
- * sistema a mensagem fica sem assinatura e na letra normal.
+ * Assinatura do atendente, igual à do WhatsApp da equipe: o nome em negrito
+ * itálico na primeira linha e a mensagem embaixo, na letra normal.
+ * No histórico do sistema a mensagem fica sem assinatura.
  */
 export function signed(name: string, text?: string): string {
   const clean = name.replace(/[*_~`]/g, "").trim();
-  const body = text ? styleText(text) : "";
+  const body = text ?? "";
   if (!clean) return body;
-  return body ? `*${clean}*\n${body}` : `*${clean}*`;
+  return body ? `*_${clean}_*\n${body}` : `*_${clean}_*`;
 }
 
 export function fileKind(mimeType: string): "image" | "video" | "audio" | "document" {

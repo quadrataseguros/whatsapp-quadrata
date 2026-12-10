@@ -132,6 +132,11 @@ describe("chamados", () => {
     expect(closed.closedAt).not.toBeNull();
     expect(closed.closedById).toBe(agent.id);
 
+    // Encerrar atendimento: o registro na conversa traz o protocolo fechado.
+    const history = await req("GET", `/conversations/${conv.id}/messages`, undefined, agent.cookie);
+    const ended = history.json().events.find((e: { type: string }) => e.type === "ARCHIVED");
+    expect(ended.protocol).toBe(protocolOf(first));
+
     await receive("Voltei");
     const all = await ctx.prisma.ticket.findMany({ orderBy: { number: "asc" } });
     expect(all).toHaveLength(2);

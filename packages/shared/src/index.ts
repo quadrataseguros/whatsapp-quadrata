@@ -176,6 +176,8 @@ export interface ConversationEvent {
   actorName: string | null;
   fromName: string | null;
   toName: string | null;
+  /** Protocolo do atendimento encerrado (eventos ARCHIVED). */
+  protocol?: string | null;
   createdAt: string;
 }
 

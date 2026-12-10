@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import {
   fillQuickReply,
@@ -15,7 +16,8 @@ import { formatDay, formatSize, formatTime } from "../lib/format";
 import { Avatar } from "./Avatar";
 import { ContactPanel } from "./ContactPanel";
 import { useNavigate, useSearchParams } from "react-router";
-import { ForwardModal, InfoModal, MessageMenu, ShareModal, Toast, type MessageAction } from "./MessageActions";
+import { ForwardModal, InfoModal, MessageMenu, Modal, ShareModal, Toast, type MessageAction } from "./MessageActions";
+import { EmojiButton } from "./EmojiPicker";
 
 type Item = { kind: "message"; at: string; m: ChatMessage } | { kind: "event"; at: string; e: ConversationEvent };
 
@@ -42,6 +44,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
   const [infoFor, setInfoFor] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const flash = (text: string) => {
     setToast(text);
@@ -222,7 +225,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
           <div className="text-sm text-slate-500">
             {phone && phone !== conv.contact.displayName ? `${phone} · ` : ""}
             {conv.connection.name}
-            {conv.status === "ARCHIVED" && " · Arquivada"}
+            {conv.status === "ARCHIVED" && " · Atendimento encerrado"}
             {protocol && (
               <span title="Protocolo do atendimento" className="ml-1 font-mono text-xs text-slate-400">
                 · Protocolo {protocol}
@@ -277,10 +280,11 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
           </select>
           {conv.status === "OPEN" ? (
             <button
-              onClick={() => void act("archive")}
-              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50"
+              onClick={() => setClosing(true)}
+              className="rounded-md border border-red-300 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50"
+              title="Fecha o protocolo e move a conversa para Arquivadas"
             >
-              Arquivar
+              Encerrar atendimento
             </button>
           ) : (
             <button
@@ -383,6 +387,45 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
         />
       )}
       {infoFor && <InfoModal messageId={infoFor} onClose={() => setInfoFor(null)} />}
+      {closing &&
+        // No body, para a janela ficar por cima do menu do topo.
+        createPortal(
+        <Modal title="Encerrar atendimento" onClose={() => setClosing(false)}>
+          <p className="text-slate-700">
+            Encerrar o atendimento de <strong>{conv.contact.displayName}</strong>
+            {protocol ? (
+              <>
+                {" "}
+                (protocolo <span className="font-mono">{protocol}</span>)
+              </>
+            ) : null}
+            ?
+          </p>
+          <p className="mt-2 text-slate-500">
+            A conversa vai para Arquivadas. Se o cliente escrever de novo, ela volta para a fila com um protocolo novo.
+            Nada é enviado ao cliente.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <button
+              onClick={() => setClosing(false)}
+              className="rounded-md border border-slate-300 bg-white px-3 py-1.5 hover:bg-slate-50"
+            >
+              Cancelar
+            </button>
+            <button
+              autoFocus
+              onClick={() => {
+                setClosing(false);
+                void act("archive");
+              }}
+              className="rounded-md bg-red-600 px-3 py-1.5 font-medium text-white hover:bg-red-700"
+            >
+              Encerrar atendimento
+            </button>
+          </div>
+        </Modal>,
+        document.body,
+      )}
       <Toast text={toast} />
     </div>
     {panelOpen && (
@@ -408,7 +451,7 @@ function EventLine({ e }: { e: ConversationEvent }) {
     ASSIGNED: e.actorName === e.toName ? `${who} assumiu a conversa` : `${who} atribuiu a conversa a ${e.toName}`,
     TRANSFERRED: `${who} transferiu de ${e.fromName} para ${e.toName}`,
     UNASSIGNED: `${who} deixou a conversa sem atendente`,
-    ARCHIVED: `${who} arquivou a conversa`,
+    ARCHIVED: e.protocol ? `${who} encerrou o atendimento · Protocolo ${e.protocol}` : `${who} encerrou o atendimento`,
     REOPENED: `${who} reabriu a conversa`,
     DEPARTMENT_CHANGED: e.toName
       ? `${who} mudou o departamento para ${e.toName}`
@@ -619,6 +662,19 @@ function Composer({
       }
     });
   }
+  /** Coloca o emoji onde está o cursor (ou no lugar do texto selecionado). */
+  function insertEmoji(emoji: string) {
+    const el = textarea.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    setText(text.slice(0, start) + emoji + text.slice(end));
+    requestAnimationFrame(() => {
+      if (!el) return;
+      el.focus();
+      const at = start + emoji.length;
+      el.setSelectionRange(at, at);
+    });
+  }
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -769,6 +825,7 @@ function Composer({
         </div>
       )}
       <div className="flex items-end gap-2">
+        <EmojiButton onPick={insertEmoji} />
         {!note && (
           <>
             <input

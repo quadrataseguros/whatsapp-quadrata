@@ -1,6 +1,6 @@
 import type { Logger } from "pino";
 import type { PrismaClient } from "../../lib/prisma.js";
-import { TicketService } from "../stats/tickets.js";
+import { TicketService, protocolOf } from "../stats/tickets.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import type {
   DeliveryStatus,
@@ -518,7 +518,9 @@ export class InboxService {
       where: { id: conv.id },
       data: { status: "ARCHIVED", unreadCount: 0 },
     });
-    await this.event("ARCHIVED", conv.id, actor);
+    // Encerrar atendimento: fecha o chamado (protocolo) e guarda o número no registro da conversa.
+    const ticket = await this.tickets.current(conv.id);
+    await this.event("ARCHIVED", conv.id, actor, ticket ? { protocol: protocolOf(ticket) } : undefined);
     await this.tickets.close(conv.id, new Date(), actor.id);
     return updated;
   }

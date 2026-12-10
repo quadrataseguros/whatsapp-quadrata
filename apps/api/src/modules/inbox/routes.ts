@@ -15,6 +15,7 @@ import {
   type ConversationListItem,
   type NotificationItem,
 } from "@wq/shared";
+import { protocolOf } from "../stats/tickets.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { preview } from "./service.js";
 import { displayName } from "../contacts/mappers.js";
@@ -199,7 +200,9 @@ export async function inboxRoutes(app: FastifyInstance) {
     const item = await loadItem(req.params.id);
     // Ao abrir a conversa, busca a foto se estiver desatualizada (em segundo plano).
     void inbox.refreshAvatar(item.id);
-    return { conversation: item };
+    // Protocolo do chamado aberto (ou do último, se a conversa está arquivada).
+    const ticket = await prisma.ticket.findFirst({ where: { conversationId: item.id }, orderBy: { openedAt: "desc" } });
+    return { conversation: item, protocol: ticket ? protocolOf(ticket) : null };
   });
 
   app.get<{ Params: { id: string }; Querystring: { before?: string } }>(
@@ -338,7 +341,9 @@ export async function inboxRoutes(app: FastifyInstance) {
       preview: preview(m.type, m.text),
       createdAt: m.createdAt.toISOString(),
     }));
-    return { notifications, serverTime: now.toISOString() };
+    // Administrador: aviso de chamados parados (RQ-EST-13).
+    const agedTickets = req.currentUser.role === "ADMIN" ? await app.stats.agedCount() : undefined;
+    return { notifications, serverTime: now.toISOString(), agedTickets };
   });
 
   // ------------------------------------------------------------ ações na mensagem

@@ -22,6 +22,7 @@ type Item = { kind: "message"; at: string; m: ChatMessage } | { kind: "event"; a
 export function ConversationView({ id, onChanged }: { id: string; onChanged: () => void }) {
   const { user } = useAuth();
   const [conv, setConv] = useState<ConversationListItem | null>(null);
+  const [protocol, setProtocol] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [events, setEvents] = useState<ConversationEvent[]>([]);
   const [team, setTeam] = useState<PersonRef[]>([]);
@@ -100,10 +101,11 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
   const load = useCallback(async () => {
     try {
       const [c, m] = await Promise.all([
-        api<{ conversation: ConversationListItem }>(`/conversations/${id}`),
+        api<{ conversation: ConversationListItem; protocol: string | null }>(`/conversations/${id}`),
         api<{ messages: ChatMessage[]; events: ConversationEvent[] }>(`/conversations/${id}/messages`),
       ]);
       setConv(c.conversation);
+      setProtocol(c.protocol);
       setMessages(m.messages);
       setEvents(m.events);
       setError(null);
@@ -221,6 +223,11 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
             {phone && phone !== conv.contact.displayName ? `${phone} · ` : ""}
             {conv.connection.name}
             {conv.status === "ARCHIVED" && " · Arquivada"}
+            {protocol && (
+              <span title="Protocolo do atendimento" className="ml-1 font-mono text-xs text-slate-400">
+                · Protocolo {protocol}
+              </span>
+            )}
           </div>
           </div>
         </div>

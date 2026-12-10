@@ -27,6 +27,17 @@ export function Layout() {
           </NavLink>
           {user?.role === "ADMIN" && (
             <>
+              <NavLink to="/estatisticas" className={(a) => `${link(a)} flex items-center justify-between`}>
+                Estatísticas
+                {notify.agedTickets > 0 && (
+                  <span
+                    title={`${notify.agedTickets} chamado(s) parado(s)`}
+                    className="rounded-full bg-red-600 px-1.5 text-xs font-semibold leading-5 text-white"
+                  >
+                    {notify.agedTickets}
+                  </span>
+                )}
+              </NavLink>
               <NavLink to="/conexoes" className={link}>
                 Conexões
               </NavLink>

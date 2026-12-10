@@ -41,6 +41,8 @@ export function useNotifications() {
     "Notification" in window ? Notification.permission : "unsupported",
   );
   const [unseen, setUnseen] = useState(0);
+  /** Chamados parados (só vem para administradores). */
+  const [agedTickets, setAgedTickets] = useState(0);
   const since = useRef<string | null>(null);
   const current = useRef(pathname);
   current.current = pathname;
@@ -56,7 +58,8 @@ export function useNotifications() {
     async function poll() {
       try {
         const q = since.current ? `?since=${encodeURIComponent(since.current)}` : "";
-        const r = await api<{ notifications: NotificationItem[]; serverTime: string }>(`/notifications${q}`);
+        const r = await api<{ notifications: NotificationItem[]; serverTime: string; agedTickets?: number }>(`/notifications${q}`);
+        if (!stopped) setAgedTickets(r.agedTickets ?? 0);
         const first = since.current === null;
         since.current = r.serverTime;
         if (first || stopped) return;
@@ -110,5 +113,5 @@ export function useNotifications() {
     beep(); // libera o áudio após um clique do usuário
   }
 
-  return { sound, setSound, permission, enableBrowserNotifications };
+  return { sound, setSound, permission, enableBrowserNotifications, agedTickets };
 }

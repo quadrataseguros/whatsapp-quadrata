@@ -1,5 +1,6 @@
-import { TAG_COLORS, type DigisacImportResult, type DigisacPreview } from "@wq/shared";
+import { TAG_COLORS, type DigisacImportResult, type DigisacMessagesPreview, type DigisacPreview } from "@wq/shared";
 import type { PrismaClient } from "../../lib/prisma.js";
+import { applyMessages, type MessagesPlan } from "./history.js";
 
 // ------------------------------------------------------------ leitura tolerante dos dados do Digisac
 
@@ -13,6 +14,7 @@ export interface RemoteTag {
   color: string | null;
 }
 export interface RemoteContact {
+  id: string | null;
   number: string;
   name: string | null;
   internalName: string | null;
@@ -45,6 +47,7 @@ export function readContact(raw: unknown, tagsById: Map<string, string>): Remote
     if (label) tags.add(label);
   }
   return {
+    id: c.id != null ? String(c.id) : null,
     number: String(data.number ?? c.number ?? c.phone ?? ""),
     name: str(c.name) ?? str(data.name),
     internalName: str(c.internalName),
@@ -93,6 +96,7 @@ export interface ImportPlan {
   newContacts: { waId: string; phone: string; pushName: string | null; name: string | null; email: string | null; tags: string[] }[];
   updates: { id: string; data: { name?: string; pushName?: string; email?: string }; tags: string[] }[];
   newQuickReplies: { shortcut: string; text: string }[];
+  messages: MessagesPlan | null;
 }
 
 export async function buildPlan(
@@ -210,11 +214,13 @@ export async function buildPlan(
       quickReplies: { remote: remote.quickReplies.length, new: newQuickReplies.map((q) => ({ shortcut: q.shortcut, title: q.title })), skipped: skippedReplies },
       samples: newContacts.slice(0, 10).map((c) => ({ name: c.name ?? c.pushName ?? "", phone: c.phone, tags: c.tags })),
       invalidSamples: invalid.slice(0, 10),
+      messages: null,
     },
     newTags,
     newContacts,
     updates,
     newQuickReplies: newQuickReplies.map(({ shortcut, text }) => ({ shortcut, text })),
+    messages: null,
   };
 }
 
@@ -281,7 +287,9 @@ export async function applyPlan(
     })
   ).count;
 
-  const result = { contactsCreated, contactsUpdated, tagsCreated, contactTagsAdded, quickRepliesCreated };
+  const history = plan.messages ? await applyMessages(prisma, plan.messages, onProgress) : { messagesCreated: 0, conversationsCreated: 0 };
+
+  const result = { contactsCreated, contactsUpdated, tagsCreated, contactTagsAdded, quickRepliesCreated, ...history };
   await prisma.event.create({ data: { type: "DIGISAC_IMPORT", entity: "system", entityId: "digisac", authorId: actorId, data: { ...result } } });
   return result;
 }

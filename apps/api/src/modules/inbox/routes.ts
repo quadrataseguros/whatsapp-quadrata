@@ -70,6 +70,8 @@ type MessageRow = {
   isBot: boolean;
   error: string | null;
   externalId: string | null;
+  importedFrom: string | null;
+  importedAuthor: string | null;
   deletedAt: Date | null;
   editedAt: Date | null;
   forwarded: boolean;
@@ -98,6 +100,8 @@ export function toChatMessage(m: MessageRow): ChatMessage {
     isNote: m.isNote,
     isBot: m.isBot,
     author: m.author,
+    imported: !!m.importedFrom,
+    importedAuthor: m.importedAuthor,
     media: m.media,
     error: m.error,
     deletedAt: m.deletedAt?.toISOString() ?? null,
@@ -118,7 +122,8 @@ export function toChatMessage(m: MessageRow): ChatMessage {
       by: r.actor === "contact" ? "contact" : "company",
       userName: r.user?.name ?? null,
     })),
-    canReact: !!m.externalId && !m.isNote,
+    // Histórico importado não existe no WhatsApp deste aparelho: não dá para reagir nem citar.
+    canReact: !!m.externalId && !m.isNote && !m.importedFrom,
     createdAt: m.createdAt.toISOString(),
   };
 }

@@ -1,0 +1,64 @@
+import { badRequest } from "../../lib/errors.js";
+
+export type FetchLike = (url: string, init: { headers: Record<string, string>; signal?: AbortSignal }) => Promise<{
+  ok: boolean;
+  status: number;
+  json(): Promise<unknown>;
+}>;
+
+/**
+ * Aceita só o endereço de uma conta Digisac em https (ex.: quadrataseguros.digisac.chat),
+ * para o servidor nunca ser usado para chamar outros endereços.
+ */
+export function normalizeDigisacUrl(input: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(input.trim()) ? input.trim() : `https://${input.trim()}`);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return null;
+  if (!/^[a-z0-9-]+(-api)?\.digisac\.[a-z.]{2,12}$/i.test(url.hostname)) return null;
+  return `https://${url.hostname.toLowerCase()}`;
+}
+
+const PER_PAGE = 100;
+const MAX_PAGES = 500;
+
+/** Leitura da API do Digisac (só GET). O token nunca vai para o log. */
+export class DigisacClient {
+  constructor(
+    private readonly baseUrl: string,
+    private readonly token: string,
+    private readonly fetchImpl: FetchLike,
+  ) {}
+
+  private async get(path: string, page: number, include?: string[]) {
+    const query = JSON.stringify({ page, perPage: PER_PAGE, ...(include ? { include } : {}) });
+    const url = `${this.baseUrl}/api/v1/${path}?page=${page}&perPage=${PER_PAGE}&query=${encodeURIComponent(query)}`;
+    const res = await this.fetchImpl(url, {
+      headers: { Authorization: `Bearer ${this.token}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (res.status === 401) throw badRequest("O Digisac recusou o token. Confira se ele foi copiado inteiro e ainda existe.");
+    if (res.status === 403) throw badRequest("O usuário dono do token não tem permissão para ler esses dados no Digisac.");
+    if (!res.ok) throw badRequest(`O Digisac respondeu com erro ${res.status} ao ler ${path}.`);
+    return res.json();
+  }
+
+  /** Lê todas as páginas de uma lista. */
+  async list(path: string, opts: { include?: string[]; onPage?: (page: number, lastPage: number) => void } = {}) {
+    const all: unknown[] = [];
+    for (let page = 1; page <= MAX_PAGES; page++) {
+      const body = await this.get(path, page, opts.include);
+      if (Array.isArray(body)) return body; // lista sem paginação
+      const b = body as { data?: unknown[]; lastPage?: number; last_page?: number };
+      const data = Array.isArray(b.data) ? b.data : [];
+      all.push(...data);
+      const lastPage = Number(b.lastPage ?? b.last_page ?? page);
+      opts.onPage?.(page, lastPage);
+      if (data.length === 0 || page >= lastPage) break;
+    }
+    return all;
+  }
+}

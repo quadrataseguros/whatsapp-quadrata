@@ -677,3 +677,39 @@ export function formatDuration(ms: number | null | undefined): string {
   const m = totalMin % 60;
   return h > 0 ? `${h}h ${m}m` : `${m}m`;
 }
+
+// ---------------------------------------------------------------- importação do Digisac
+
+/** Endereço da conta (ex.: https://quadrataseguros.digisac.chat) e token pessoal de API. */
+export const digisacConnectSchema = z.object({
+  baseUrl: z.string().trim().min(1, "Informe o endereço do Digisac"),
+  token: z.string().trim().min(10, "Cole o token de acesso do Digisac"),
+});
+export type DigisacConnectInput = z.infer<typeof digisacConnectSchema>;
+
+export interface DigisacPreview {
+  contacts: { remote: number; new: number; update: number; unchanged: number; duplicates: number; invalid: number };
+  tags: { remote: number; new: string[]; existing: number };
+  quickReplies: { remote: number; new: { shortcut: string; title: string }[]; skipped: number };
+  /** Alguns contatos novos, para conferir antes de importar. */
+  samples: { name: string; phone: string; tags: string[] }[];
+  invalidSamples: { name: string; number: string }[];
+}
+
+export interface DigisacImportResult {
+  contactsCreated: number;
+  contactsUpdated: number;
+  tagsCreated: number;
+  contactTagsAdded: number;
+  quickRepliesCreated: number;
+}
+
+export interface DigisacJob {
+  id: string;
+  status: "fetching" | "ready" | "applying" | "done" | "error";
+  progress: string;
+  preview: DigisacPreview | null;
+  result: DigisacImportResult | null;
+  error: string | null;
+  createdAt: string;
+}

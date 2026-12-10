@@ -13,7 +13,8 @@ Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 | 4. Completar o MVP | Contatos, tags, opt-in, funil Kanban, notificações, histórico | ✅ pronta |
 | 5. Robô de triagem | Departamentos, expediente, feriados e menu automático fora do horário | ✅ pronta |
 | 6. Ações na mensagem | Apagadas e editadas pelo cliente, reagir, responder, copiar, encaminhar, compartilhar, baixar, informações | ✅ pronta |
-| 7. Estatísticas | Chamados com protocolo, tempos com média e mediana, painel Agora, parados, por departamento, exportação | ✅ pronta (aguardando validação) |
+| 7. Estatísticas | Chamados com protocolo, tempos com média e mediana, painel Agora, parados, por departamento, exportação | ✅ pronta |
+| 8. Importação do Digisac | Contatos, tags e respostas rápidas lidos pela API do Digisac, com prévia | ✅ pronta (aguardando validação) |
 
 ### O que a etapa 1 entrega
 - Login com e-mail e senha (sessão em cookie httpOnly de 12 horas).
@@ -143,6 +144,21 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 ### Equipe inicial
 - Na subida do servidor, se a variável `TEAM_INITIAL_PASSWORD` estiver preenchida no Render, são criados como atendentes os que ainda não têm login: Pamela Leite, Quadrata Seguros, Dyovanna Mablym, Manuella, Alana Pinheiro e Lillyan (e-mail `nome@quadrataseguros.com`). A lista fica em `INITIAL_TEAM`, em `apps/api/src/modules/users/service.ts`.
 - Quem já existe não é alterado. Cada pessoa troca a senha em "Minha conta". Depois da primeira subida, a variável pode ser apagada.
+
+### O que a importação do Digisac entrega
+- Tela **Contatos › Importar do Digisac** (só administradores). O sistema **só lê** o Digisac pela API; nada é alterado lá.
+- Você informa o endereço da conta e um token pessoal (Digisac › Conta › API › Tokens de acesso pessoal). O token fica só na memória durante a leitura: não é salvo, não aparece no log e some da tela.
+- **Prévia antes de gravar:** contatos novos, existentes que ganham dados ou tags, sem mudança, duplicados do Digisac (juntados em um só) e sem telefone válido (grupos, por exemplo), mais as tags e respostas rápidas novas.
+- **Regras:** telefone padronizado (E.164); contato que já existe aqui só ganha o que está vazio (nome, nome do WhatsApp, e-mail) e as tags que faltam; nada que a equipe editou é sobrescrito. Tags com o mesmo nome e cor. Respostas rápidas com atalho gerado do título (ex.: "Dados Pix" → `/dados-pix`); texto igual a uma que já existe não é repetido.
+- **Sem opt-in:** os importados entram sem opt-in, como pediu o Fabricio (a equipe só conversa quando o cliente escreve).
+- Pode rodar de novo sem duplicar. O histórico de conversas não é importado.
+
+#### Como testar a importação
+1. No Digisac, crie um token pessoal de API.
+2. No painel, vá em Contatos › **Importar do Digisac**, cole o endereço e o token e clique em "Ler dados e gerar prévia".
+3. Confira os números e alguns contatos novos; clique em **Confirmar importação**.
+4. Veja os contatos com tags em Contatos e as respostas em Respostas rápidas. Rode de novo: a prévia mostra tudo "sem mudança".
+5. Apague o token no Digisac.
 
 ## Estrutura
 

@@ -12,6 +12,8 @@ const envSchema = z.object({
   ADMIN_EMAIL: z.string().optional(),
   ADMIN_PASSWORD: z.string().optional(),
   ADMIN_NAME: z.string().default("Administrador"),
+  /** Senha inicial da equipe cadastrada automaticamente (cada um troca em "Minha conta"). */
+  TEAM_INITIAL_PASSWORD: z.string().optional(),
   /** Pasta do painel React já compilado. Vazio = não serve o painel. */
   WEB_DIST_DIR: z.string().optional(),
 });

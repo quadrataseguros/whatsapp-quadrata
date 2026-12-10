@@ -37,6 +37,9 @@ services:
         sync: false
       - key: ADMIN_NAME
         value: Administrador
+      # Senha inicial da equipe (cria os atendentes que ainda não existem). Opcional.
+      - key: TEAM_INITIAL_PASSWORD
+        sync: false
 
 databases:
   - name: whatsapp-quadrata-db

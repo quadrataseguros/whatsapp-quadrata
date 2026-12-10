@@ -311,10 +311,6 @@ export const contactUpdateSchema = z.object({
 
 export const contactTagsSchema = z.object({ tagIds: z.array(z.guid()).max(30) });
 
-export const optInSchema = z.object({
-  source: z.string().trim().min(2, { message: "Informe como o cliente autorizou" }).max(200),
-});
-
 export interface ContactSummary {
   id: string;
   displayName: string;
@@ -324,7 +320,6 @@ export interface ContactSummary {
   email: string | null;
   avatarUrl: string | null;
   tags: TagRef[];
-  optIn: boolean;
   lastMessageAt: string | null;
 }
 
@@ -342,8 +337,6 @@ export interface DealCard {
 
 export interface ContactDetail extends ContactSummary {
   notes: string | null;
-  optInAt: string | null;
-  optInSource: string | null;
   createdAt: string;
   conversations: { id: string; connectionName: string; status: "OPEN" | "ARCHIVED"; lastMessageAt: string; assignedTo: PersonRef | null }[];
   deals: DealCard[];

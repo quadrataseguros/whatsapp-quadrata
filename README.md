@@ -10,7 +10,7 @@ Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 | 1. Base e atendentes | Monorepo, banco, login, perfis, cadastro de atendentes, deploy no Render | ✅ pronta |
 | 2. Conexão por QR Code | Conectar o número, status, reconexão, sessão salva no banco | ✅ pronta |
 | 3. Inbox compartilhada | Receber e enviar mensagens, atribuir e transferir conversas | ✅ pronta |
-| 4. Completar o MVP | Contatos, tags, opt-in, funil Kanban, notificações, histórico | ✅ pronta |
+| 4. Completar o MVP | Contatos, tags, funil Kanban, notificações, histórico | ✅ pronta |
 | 5. Robô de triagem | Departamentos, expediente, feriados e menu automático fora do horário | ✅ pronta |
 | 6. Ações na mensagem | Apagadas e editadas pelo cliente, reagir, responder, copiar, encaminhar, compartilhar, baixar, informações | ✅ pronta |
 | 7. Estatísticas | Chamados com protocolo, tempos com média e mediana, painel Agora, parados, por departamento, exportação | ✅ pronta |
@@ -65,9 +65,9 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 
 ### O que a etapa 4 entrega
 - Tela **Contatos**: busca por nome, telefone ou e-mail, filtro por tag, **Novo contato** (telefone com DDD; número sem +55 ganha o 55). Clicar num contato abre a ficha ao lado.
-- **Ficha do contato** (também ao lado da conversa, no botão **Ficha do contato**): nome, e-mail, observações, tags, opt-in, negócios e conversas.
+- **Ficha do contato** (também ao lado da conversa, no botão **Ficha do contato**): nome, e-mail, observações, tags, negócios e conversas.
 - **Tags** coloridas: qualquer atendente cria e aplica; só administrador renomeia ou exclui.
-- **Opt-in (LGPD)**: registra a data e como o cliente autorizou (ex.: "pediu cotação pelo site"); pode ser retirado, e tudo fica no histórico. **Regra:** o sistema só deixa puxar conversa (botão **Abrir conversa** na ficha) com quem nunca escreveu se o opt-in estiver registrado. Quem já escreveu pode ser respondido normalmente.
+- **Abrir conversa** na ficha: qualquer atendente pode mandar a primeira mensagem para um contato, mesmo que ele nunca tenha escrito. (O opt-in foi retirado do sistema a pedido do Fabricio em 10/12/2026: a corretora só fala com quem pediu atendimento e não faz listas de transmissão.)
 - **Exportar dados** do contato em JSON (dados, tags, negócios e mensagens, sem notas internas) e **Excluir contato** (só administrador; apaga conversas, mensagens e arquivos).
 - Tela **Funil**: quadro Kanban com as etapas Novo lead, Em cotação, Proposta enviada, Fechado e Perdido. Arraste os cartões entre etapas e dentro da coluna; cada coluna mostra a soma dos valores. Filtro **Meus negócios** e busca.
 - **Negócio**: título, cliente, responsável e valor opcional. Clique no cartão para editar, ver o histórico (quem criou e cada mudança de etapa) e abrir a conversa do cliente.
@@ -75,8 +75,8 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - **Avisos de mensagem nova** em conversas suas ou sem dono: bipe, número de mensagens no título da aba e, se ativado em **Ativar avisos do navegador**, notificação do sistema mesmo com a aba em segundo plano. O som pode ser desligado no menu.
 
 #### Como testar a etapa 4
-1. **Contatos > Novo contato**: cadastre seu próprio celular. Em **Abrir conversa**, o sistema recusa porque não há opt-in.
-2. Clique em **Registrar opt-in**, escreva a origem e tente de novo: a conversa abre e você pode mandar a primeira mensagem.
+1. **Contatos > Novo contato**: cadastre seu próprio celular.
+2. Clique em **Abrir conversa**: a conversa abre e você pode mandar a primeira mensagem.
 3. Crie uma tag e aplique. Filtre a lista por ela.
 4. Na ficha, **+ Novo negócio**. Vá em **Funil** e arraste o cartão para "Em cotação". Abra o cartão: o histórico mostra a mudança.
 5. Com o painel aberto em outra aba, mande uma mensagem de outro celular: toca o bipe e o título da aba mostra "(1)".
@@ -150,7 +150,6 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - Você informa o endereço da conta e um token pessoal (Digisac › Conta › API › Tokens de acesso pessoal). O token fica só na memória durante a leitura: não é salvo, não aparece no log e some da tela.
 - **Prévia antes de gravar:** contatos novos, existentes que ganham dados ou tags, sem mudança, duplicados do Digisac (juntados em um só) e sem telefone válido (grupos, por exemplo), mais as tags e respostas rápidas novas.
 - **Regras:** telefone padronizado (E.164); contato que já existe aqui só ganha o que está vazio (nome, nome do WhatsApp, e-mail) e as tags que faltam; nada que a equipe editou é sobrescrito. Tags com o mesmo nome e cor. Respostas rápidas com atalho gerado do título (ex.: "Dados Pix" → `/dados-pix`); texto igual a uma que já existe não é repetido.
-- **Sem opt-in:** os importados entram sem opt-in, como pediu o Fabricio (a equipe só conversa quando o cliente escreve).
 - Pode rodar de novo sem duplicar. O histórico de conversas não é importado.
 
 #### Como testar a importação

@@ -43,7 +43,7 @@ function Section({ title, children, action }: { title: string; children: React.R
 }
 
 /**
- * Ficha do contato: dados, tags, opt-in, negócios e histórico.
+ * Ficha do contato: dados, tags, negócios e histórico.
  * Usada ao lado da conversa e na tela de Contatos.
  */
 export function ContactPanel({
@@ -67,8 +67,6 @@ export function ContactPanel({
   const [dirty, setDirty] = useState(false);
   const [editingTags, setEditingTags] = useState(false);
   const [newTag, setNewTag] = useState("");
-  const [optInSource, setOptInSource] = useState("");
-  const [showOptIn, setShowOptIn] = useState(false);
   const [dealForm, setDealForm] = useState<{ title: string; value: string; stageId: string } | null>(null);
   const [numbers, setNumbers] = useState<{ id: string; name: string; connected: boolean }[] | null>(null);
 
@@ -137,15 +135,6 @@ export function ContactPanel({
       setNewTag("");
       return api(`/contacts/${c!.id}/tags`, { method: "PUT", body: { tagIds: [...c!.tags.map((t) => t.id), r.tag.id] } });
     });
-  }
-
-  async function registerOptIn(e: FormEvent) {
-    e.preventDefault();
-    const ok = await run(() => api(`/contacts/${c!.id}/opt-in`, { method: "POST", body: { source: optInSource } }));
-    if (ok) {
-      setShowOptIn(false);
-      setOptInSource("");
-    }
   }
 
   async function createDeal(e: FormEvent) {
@@ -309,52 +298,6 @@ export function ContactPanel({
             <input className={box} placeholder="Nova tag" value={newTag} onChange={(e) => setNewTag(e.target.value)} />
             <button className="rounded-md border border-slate-300 px-2 hover:bg-slate-50">+</button>
           </form>
-        )}
-      </Section>
-
-      <Section title="Opt-in (LGPD)">
-        {c.optIn ? (
-          <div>
-            <div className="font-medium text-emerald-700">✓ Autorizou receber mensagens</div>
-            <div className="text-xs text-slate-500">
-              {c.optInSource} · {c.optInAt && formatDateTime(c.optInAt)}
-            </div>
-            <button
-              onClick={() => {
-                if (window.confirm("Registrar que o cliente retirou a autorização?")) {
-                  void run(() => api(`/contacts/${c.id}/opt-in`, { method: "DELETE" }));
-                }
-              }}
-              className="mt-1 text-xs text-red-700 hover:underline"
-            >
-              Retirar opt-in
-            </button>
-          </div>
-        ) : showOptIn ? (
-          <form onSubmit={(e) => void registerOptIn(e)} className="space-y-2">
-            <input
-              className={box}
-              autoFocus
-              placeholder="Como autorizou? Ex.: pediu pelo WhatsApp, formulário do site"
-              value={optInSource}
-              onChange={(e) => setOptInSource(e.target.value)}
-            />
-            <div className="flex gap-2">
-              <button className="rounded-md bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700">
-                Registrar
-              </button>
-              <button type="button" onClick={() => setShowOptIn(false)} className="text-slate-500 hover:underline">
-                Cancelar
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div>
-            <div className="text-slate-500">Sem opt-in registrado.</div>
-            <button onClick={() => setShowOptIn(true)} className="mt-1 text-xs text-brand-700 hover:underline">
-              Registrar opt-in
-            </button>
-          </div>
         )}
       </Section>
 

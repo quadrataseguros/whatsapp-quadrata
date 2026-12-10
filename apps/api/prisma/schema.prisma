@@ -105,10 +105,6 @@ model Contact {
   avatar          Media?    @relation("avatar", fields: [avatarMediaId], references: [id], onDelete: SetNull)
   email           String?
   notes           String?
-  /// LGPD: consentimento para receber mensagens.
-  optIn           Boolean   @default(false) @map("opt_in")
-  optInAt         DateTime? @map("opt_in_at")
-  optInSource     String?   @map("opt_in_source")
   tags            ContactTag[]
   deals           Deal[]
   createdAt DateTime @default(now()) @map("created_at")

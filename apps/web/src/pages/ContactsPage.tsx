@@ -148,9 +148,6 @@ export function ContactsPage() {
                       ))}
                     </div>
                   </td>
-                  <td className="py-2 text-xs">
-                    {c.optIn ? <span className="text-emerald-700">✓ opt-in</span> : <span className="text-slate-400">sem opt-in</span>}
-                  </td>
                   <td className="py-2 pr-4 text-right text-xs text-slate-400">
                     {c.lastMessageAt ? formatListTime(c.lastMessageAt) : "—"}
                   </td>

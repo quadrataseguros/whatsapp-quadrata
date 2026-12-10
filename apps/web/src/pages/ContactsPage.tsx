@@ -68,15 +68,15 @@ export function ContactsPage() {
   return (
     <div className="flex h-full">
       <section className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-4">
-          <h1 className="mr-4 text-xl font-semibold">Contatos</h1>
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-3 md:p-4">
+          <h1 className="mr-4 hidden text-xl font-semibold md:block">Contatos</h1>
           <input
-            className={`${box} w-64`}
+            className={`${box} w-full md:w-64`}
             placeholder="Buscar nome, telefone ou e-mail"
             value={q}
             onChange={(e) => (setQ(e.target.value), setPage(1))}
           />
-          <select className={box} value={tag} onChange={(e) => (setTag(e.target.value), setPage(1))}>
+          <select className={`${box} min-w-0 flex-1 md:flex-none`} value={tag} onChange={(e) => (setTag(e.target.value), setPage(1))}>
             <option value="">Todas as tags</option>
             {tags.map((t) => (
               <option key={t.id} value={t.id}>
@@ -85,7 +85,7 @@ export function ContactsPage() {
             ))}
           </select>
           {user?.role === "ADMIN" && (
-            <Link to="/importar-digisac" className="ml-auto rounded-md border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-slate-50">
+            <Link to="/importar-digisac" className="ml-auto hidden rounded-md border border-slate-300 bg-white px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 md:block">
               Importar do Digisac
             </Link>
           )}
@@ -98,7 +98,7 @@ export function ContactsPage() {
         </div>
 
         {creating && (
-          <form onSubmit={(e) => void create(e)} className="flex flex-wrap items-start gap-2 border-b border-slate-200 bg-brand-50 p-4">
+          <form onSubmit={(e) => void create(e)} className="flex flex-wrap items-start gap-2 border-b border-slate-200 bg-brand-50 p-3 md:p-4 [&>input]:w-full md:[&>input]:w-56">
             <input
               className={`${box} w-48`}
               autoFocus
@@ -140,8 +140,15 @@ export function ContactsPage() {
                   <td className="py-2">
                     <div className="font-medium">{c.displayName}</div>
                     <div className="text-xs text-slate-500">{formatPhone(c.phone)}</div>
+                    {c.tags.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-1 sm:hidden">
+                        {c.tags.map((t) => (
+                          <TagChip key={t.id} tag={t} />
+                        ))}
+                      </div>
+                    )}
                   </td>
-                  <td className="py-2">
+                  <td className="hidden py-2 sm:table-cell">
                     <div className="flex flex-wrap gap-1">
                       {c.tags.map((t) => (
                         <TagChip key={t.id} tag={t} />
@@ -175,10 +182,10 @@ export function ContactsPage() {
       </section>
 
       {selected && (
-        <aside className="relative w-96 shrink-0 overflow-y-auto border-l border-slate-200 bg-white">
+        <aside className="fixed inset-0 z-40 overflow-y-auto bg-white pt-[env(safe-area-inset-top)] md:relative md:inset-auto md:z-auto md:w-96 md:shrink-0 md:border-l md:border-slate-200 md:pt-0">
           <button
             onClick={() => select(null)}
-            className="absolute right-3 top-3 text-slate-400 hover:text-slate-700"
+            className="absolute right-3 top-[calc(env(safe-area-inset-top)+0.75rem)] z-10 p-1 text-xl text-slate-400 hover:text-slate-700 md:top-3 md:p-0 md:text-base"
             title="Fechar"
           >
             ✕

@@ -296,7 +296,7 @@ export class InboxService {
   async react(messageId: string, actor: Actor, emoji: string) {
     const msg = await this.prisma.message.findUnique({ where: { id: messageId }, include: { conversation: true } });
     if (!msg) throw notFound("Mensagem não encontrada");
-    if (msg.isNote || !msg.externalId) throw badRequest("Não dá para reagir a esta mensagem");
+    if (msg.isNote || !msg.externalId || msg.importedFrom) throw badRequest("Não dá para reagir a esta mensagem");
     await this.sender.react(msg.conversation.connectionId, msg.conversation.chatJid, this.quotedRef(msg), emoji);
     if (!emoji) {
       await this.prisma.messageReaction.deleteMany({ where: { messageId, actor: "company" } });
@@ -359,6 +359,7 @@ export class InboxService {
     if (opts.quotedMessageId) {
       const q = await this.prisma.message.findFirst({ where: { id: opts.quotedMessageId, conversationId: conv.id } });
       if (!q || !q.externalId || q.isNote) throw badRequest("Mensagem citada não encontrada");
+      if (q.importedFrom) throw badRequest("Mensagem importada do Digisac não pode ser citada");
       quoted = { id: q.id, ref: this.quotedRef(q) };
     }
 

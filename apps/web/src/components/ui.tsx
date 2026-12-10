@@ -6,7 +6,7 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "danger" }) {
   const styles = {
-    primary: "bg-emerald-600 text-white hover:bg-emerald-700",
+    primary: "bg-brand-600 text-white hover:bg-brand-700",
     secondary: "bg-white text-slate-700 border border-slate-300 hover:bg-slate-50",
     danger: "bg-white text-red-700 border border-red-300 hover:bg-red-50",
   }[variant];
@@ -29,7 +29,7 @@ export function Field({ label, error, children }: { label: string; error?: strin
 }
 
 const inputClass =
-  "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500";
+  "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500";
 
 export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={inputClass} {...props} />;

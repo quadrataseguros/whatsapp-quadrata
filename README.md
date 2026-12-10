@@ -135,6 +135,11 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 4. Exporte em XLSX e CSV e abra no Excel.
 5. Aba **Agora**: veja quem está online. Aba **Parados**: mude o limite para 1 hora e salve.
 
+### Visual (layout azul)
+- Menu no topo, na horizontal, com ícones: Conversas, Funil, Contatos, Estatísticas, Respostas, Robô, Conexões e Atendentes. Em telas menores ficam só os ícones (o nome aparece ao passar o mouse).
+- "Minha conta" e "Sair" ficam no menu do usuário, à direita; o sino liga e desliga o som de nova mensagem.
+- Tons de azul da marca (azul `#2a8bff` e azul-marinho `#0c2749`), logomarca pequena no canto e como marca d'água bem discreta no fundo. O verde ficou só para "conectado", "online" e mensagens de sucesso.
+
 ## Estrutura
 
 ```

@@ -68,7 +68,7 @@ export function MessageMenu({
               <button
                 key={e}
                 onClick={() => onReact(mine === e ? "" : e)}
-                className={`rounded-full p-1 text-xl hover:bg-slate-100 ${mine === e ? "bg-emerald-100" : ""}`}
+                className={`rounded-full p-1 text-xl hover:bg-slate-100 ${mine === e ? "bg-brand-100" : ""}`}
                 title={mine === e ? "Remover reação" : "Reagir"}
               >
                 {e}
@@ -181,7 +181,7 @@ export function ForwardModal({ m, currentConversationId, onClose, onDone }: {
         value={q}
         onChange={(e) => setQ(e.target.value)}
         placeholder="Buscar conversa por nome ou número"
-        className="mb-2 w-full rounded-md border border-slate-300 px-3 py-2 focus:border-emerald-500 focus:outline-none"
+        className="mb-2 w-full rounded-md border border-slate-300 px-3 py-2 focus:border-brand-500 focus:outline-none"
       />
       <ul className="max-h-72 overflow-y-auto rounded-md border border-slate-200">
         {items.map((c) => (
@@ -201,7 +201,7 @@ export function ForwardModal({ m, currentConversationId, onClose, onDone }: {
       <button
         disabled={busy || selected.size === 0}
         onClick={() => void send()}
-        className="mt-3 rounded-md bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+        className="mt-3 rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700 disabled:opacity-50"
       >
         Encaminhar{selected.size > 1 ? ` (${selected.size})` : ""}
       </button>

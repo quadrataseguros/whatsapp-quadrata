@@ -1,1 +1,16 @@
 @import "tailwindcss";
+
+/* Cores da marca Quadrata: azul do ícone (#2a8bff) e azul-marinho do texto (#0c2749). */
+@theme {
+  --color-brand-50: #eef6ff;
+  --color-brand-100: #d9eaff;
+  --color-brand-200: #bcdbff;
+  --color-brand-300: #8ec4ff;
+  --color-brand-400: #59a4ff;
+  --color-brand-500: #2a8bff;
+  --color-brand-600: #1a6fe6;
+  --color-brand-700: #1658bd;
+  --color-brand-800: #174a94;
+  --color-brand-900: #0c2749;
+  --color-brand-950: #081a33;
+}

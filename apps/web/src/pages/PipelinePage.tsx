@@ -14,7 +14,7 @@ import { useAuth } from "../lib/auth";
 import { formatDateTime } from "../lib/format";
 import { Avatar } from "../components/Avatar";
 
-const box = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none";
+const box = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none";
 
 type Board = { stages: PipelineStage[]; deals: DealCard[] };
 
@@ -147,7 +147,7 @@ export function PipelinePage() {
           <option value="me">Meus negócios</option>
         </select>
         <input
-          className="w-60 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          className="w-60 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
           placeholder="Buscar negócio ou cliente"
           value={q}
           onChange={(e) => setQ(e.target.value)}
@@ -156,14 +156,14 @@ export function PipelinePage() {
           {isAdmin && (
             <button
               onClick={() => setEditStages((v) => !v)}
-              className={`rounded-md border px-4 py-2 text-sm ${editStages ? "border-emerald-600 bg-emerald-50" : "border-slate-300 bg-white hover:bg-slate-50"}`}
+              className={`rounded-md border px-4 py-2 text-sm ${editStages ? "border-brand-600 bg-brand-50" : "border-slate-300 bg-white hover:bg-slate-50"}`}
             >
               {editStages ? "Concluir etapas" : "Editar etapas"}
             </button>
           )}
           <button
             onClick={() => setCreating(true)}
-            className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+            className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
           >
             Novo negócio
           </button>
@@ -180,7 +180,7 @@ export function PipelinePage() {
               key={stage.id}
               onDragOver={(e) => onDragOverColumn(e, stage.id, deals.length)}
               onDrop={(e) => void onDrop(e)}
-              className={`flex w-72 shrink-0 flex-col rounded-lg bg-slate-200/70 ${drop?.stageId === stage.id ? "ring-2 ring-emerald-400" : ""}`}
+              className={`flex w-72 shrink-0 flex-col rounded-lg bg-slate-200/70 ${drop?.stageId === stage.id ? "ring-2 ring-brand-400" : ""}`}
             >
               <div className="px-3 pb-2 pt-3">
                 {editStages ? (
@@ -260,7 +260,7 @@ export function PipelinePage() {
 }
 
 function DropLine() {
-  return <div className="my-1 h-1 rounded bg-emerald-500" />;
+  return <div className="my-1 h-1 rounded bg-brand-500" />;
 }
 
 function StageEditor({
@@ -315,7 +315,7 @@ function NewStage({ onCreate }: { onCreate: (name: string) => Promise<void> }) {
       className="w-60 shrink-0 space-y-2 rounded-lg border-2 border-dashed border-slate-300 p-3"
     >
       <input className={box} placeholder="Nova etapa" value={name} onChange={(e) => setName(e.target.value)} />
-      <button className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm text-white">Adicionar etapa</button>
+      <button className="rounded-md bg-brand-600 px-3 py-1.5 text-sm text-white">Adicionar etapa</button>
     </form>
   );
 }
@@ -391,7 +391,7 @@ function NewDealModal({
             <div className="flex items-center gap-2">
               <Avatar name={contact.displayName} url={contact.avatarUrl} size={28} />
               <span className="font-medium">{contact.displayName}</span>
-              <button type="button" onClick={() => setContact(null)} className="ml-auto text-xs text-emerald-700 hover:underline">
+              <button type="button" onClick={() => setContact(null)} className="ml-auto text-xs text-brand-700 hover:underline">
                 trocar
               </button>
             </div>
@@ -448,7 +448,7 @@ function NewDealModal({
           </label>
         </div>
         {error && <div className="text-red-700">{error}</div>}
-        <button className="rounded-md bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">Criar negócio</button>
+        <button className="rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">Criar negócio</button>
       </form>
     </Modal>
   );
@@ -540,7 +540,7 @@ function DealModal({
           <div className="flex items-center gap-2">
             <Avatar name={deal.contact.displayName} url={deal.contact.avatarUrl} size={32} />
             <div>
-              <Link to={`/contatos?id=${deal.contact.id}`} className="font-medium text-emerald-700 hover:underline">
+              <Link to={`/contatos?id=${deal.contact.id}`} className="font-medium text-brand-700 hover:underline">
                 {deal.contact.displayName}
               </Link>
               <div className="text-xs text-slate-500">Etapa: {stageName(deal.stageId)}</div>
@@ -576,7 +576,7 @@ function DealModal({
             </div>
             {error && <div className="text-red-700">{error}</div>}
             <div className="flex items-center gap-3">
-              <button className="rounded-md bg-emerald-600 px-4 py-2 font-medium text-white hover:bg-emerald-700">Salvar</button>
+              <button className="rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">Salvar</button>
               {canDelete && (
                 <button type="button" onClick={() => void remove()} className="ml-auto text-red-700 hover:underline">
                   Excluir negócio

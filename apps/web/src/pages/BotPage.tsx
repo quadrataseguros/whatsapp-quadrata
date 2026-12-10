@@ -9,8 +9,8 @@ import {
 } from "@wq/shared";
 import { api } from "../lib/api";
 
-const box = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none";
-const btn = "rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:opacity-50";
+const box = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none";
+const btn = "rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-50";
 
 type Tab = "robo" | "horarios" | "departamentos";
 
@@ -45,7 +45,7 @@ export function BotPage() {
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === id ? "border-emerald-600 font-medium text-emerald-800" : "border-transparent text-slate-600 hover:text-slate-900"}`}
+            className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === id ? "border-brand-600 font-medium text-brand-800" : "border-transparent text-slate-600 hover:text-slate-900"}`}
           >
             {label}
           </button>
@@ -297,7 +297,7 @@ function HoursTab() {
         <div className="mb-3 flex items-center justify-between">
           <h2 className="font-semibold">Expediente (horário de Brasília)</h2>
           {openNow !== null && (
-            <span className={`rounded-full px-3 py-1 text-xs font-medium ${openNow ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-700"}`}>
+            <span className={`rounded-full px-3 py-1 text-xs font-medium ${openNow ? "bg-brand-100 text-brand-800" : "bg-slate-200 text-slate-700"}`}>
               Agora: {openNow ? "dentro do expediente (robô quieto)" : "fora do expediente (robô atende)"}
             </span>
           )}
@@ -436,17 +436,17 @@ function DepartmentRow({ d, run }: { d: Department; run: (fn: () => Promise<unkn
   return (
     <li className={`flex items-center gap-3 px-4 py-2 text-sm ${d.active ? "" : "opacity-60"}`}>
       <input
-        className="flex-1 rounded border border-transparent px-2 py-1 hover:border-slate-300 focus:border-emerald-500 focus:outline-none"
+        className="flex-1 rounded border border-transparent px-2 py-1 hover:border-slate-300 focus:border-brand-500 focus:outline-none"
         value={name}
         onChange={(e) => setName(e.target.value)}
         onBlur={() => name.trim() && name !== d.name && void update({ name: name.trim() })}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       />
       {d.isDefault ? (
-        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs text-emerald-800">padrão</span>
+        <span className="rounded-full bg-brand-100 px-2 py-0.5 text-xs text-brand-800">padrão</span>
       ) : (
         <>
-          <button onClick={() => void update({ isDefault: true })} className="text-xs text-emerald-700 hover:underline">
+          <button onClick={() => void update({ isDefault: true })} className="text-xs text-brand-700 hover:underline">
             tornar padrão
           </button>
           <button onClick={() => void update({ active: !d.active })} className="text-xs text-slate-600 hover:underline">

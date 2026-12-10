@@ -14,7 +14,7 @@ import { useAuth } from "../lib/auth";
 import { formatDateTime, formatListTime } from "../lib/format";
 import { Avatar } from "./Avatar";
 
-const box = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-emerald-500 focus:outline-none";
+const box = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none";
 
 export function TagChip({ tag, onClick, muted }: { tag: TagRef; onClick?: () => void; muted?: boolean }) {
   return (
@@ -236,7 +236,7 @@ export function ContactPanel({
           ) : (
             <button
               onClick={() => void openStart()}
-              className="w-full rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700"
+              className="w-full rounded-md bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700"
             >
               Abrir conversa
             </button>
@@ -245,7 +245,7 @@ export function ContactPanel({
             <ul className="mt-2 space-y-1">
               {c.conversations.map((v) => (
                 <li key={v.id}>
-                  <Link to={`/conversas/${v.id}`} className="flex justify-between text-emerald-700 hover:underline">
+                  <Link to={`/conversas/${v.id}`} className="flex justify-between text-brand-700 hover:underline">
                     <span>
                       {v.connectionName}
                       {v.status === "ARCHIVED" ? " (arquivada)" : ""}
@@ -283,7 +283,7 @@ export function ContactPanel({
             onChange={(e) => (setForm({ ...form, notes: e.target.value }), setDirty(true))}
           />
           {dirty && (
-            <button className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700">Salvar</button>
+            <button className="rounded-md bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700">Salvar</button>
           )}
         </form>
       </Section>
@@ -291,7 +291,7 @@ export function ContactPanel({
       <Section
         title="Tags"
         action={
-          <button onClick={() => setEditingTags((v) => !v)} className="text-xs text-emerald-700 hover:underline">
+          <button onClick={() => setEditingTags((v) => !v)} className="text-xs text-brand-700 hover:underline">
             {editingTags ? "Pronto" : "Editar"}
           </button>
         }
@@ -340,7 +340,7 @@ export function ContactPanel({
               onChange={(e) => setOptInSource(e.target.value)}
             />
             <div className="flex gap-2">
-              <button className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700">
+              <button className="rounded-md bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700">
                 Registrar
               </button>
               <button type="button" onClick={() => setShowOptIn(false)} className="text-slate-500 hover:underline">
@@ -351,7 +351,7 @@ export function ContactPanel({
         ) : (
           <div>
             <div className="text-slate-500">Sem opt-in registrado.</div>
-            <button onClick={() => setShowOptIn(true)} className="mt-1 text-xs text-emerald-700 hover:underline">
+            <button onClick={() => setShowOptIn(true)} className="mt-1 text-xs text-brand-700 hover:underline">
               Registrar opt-in
             </button>
           </div>
@@ -364,7 +364,7 @@ export function ContactPanel({
           !dealForm && (
             <button
               onClick={() => setDealForm({ title: "", value: "", stageId: stages[0]?.id ?? "" })}
-              className="text-xs text-emerald-700 hover:underline"
+              className="text-xs text-brand-700 hover:underline"
             >
               + Novo negócio
             </button>
@@ -401,7 +401,7 @@ export function ContactPanel({
               </select>
             </div>
             <div className="flex gap-2">
-              <button className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700">Criar</button>
+              <button className="rounded-md bg-brand-600 px-3 py-1.5 font-medium text-white hover:bg-brand-700">Criar</button>
               <button type="button" onClick={() => setDealForm(null)} className="text-slate-500 hover:underline">
                 Cancelar
               </button>
@@ -426,7 +426,7 @@ export function ContactPanel({
 
       <Section title="Dados pessoais">
         <div className="flex flex-wrap gap-3 text-xs">
-          <a href={`/api/contacts/${c.id}/export`} className="text-emerald-700 hover:underline">
+          <a href={`/api/contacts/${c.id}/export`} className="text-brand-700 hover:underline">
             Exportar dados (JSON)
           </a>
           {user?.role === "ADMIN" && (

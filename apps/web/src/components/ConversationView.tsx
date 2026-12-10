@@ -234,7 +234,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => togglePanel()}
-            className={`rounded-md border px-3 py-1.5 text-sm ${panelOpen ? "border-emerald-600 bg-emerald-50 text-emerald-800" : "border-slate-300 bg-white hover:bg-slate-50"}`}
+            className={`rounded-md border px-3 py-1.5 text-sm ${panelOpen ? "border-brand-600 bg-brand-50 text-brand-800" : "border-slate-300 bg-white hover:bg-slate-50"}`}
             title="Dados, tags, opt-in e negócios do contato"
           >
             Ficha do contato
@@ -257,7 +257,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
           {!mine && (
             <button
               onClick={() => void act("assign", { userId: user!.id })}
-              className="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-emerald-700"
+              className="rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-700"
             >
               Assumir
             </button>
@@ -454,9 +454,9 @@ function Bubble({
     : m.isBot
       ? "bg-sky-50 border border-sky-200"
       : out
-        ? "bg-emerald-100"
+        ? "bg-brand-100"
         : "bg-white";
-  const ring = highlight ? "ring-2 ring-amber-400" : selected ? "ring-1 ring-emerald-400" : "";
+  const ring = highlight ? "ring-2 ring-amber-400" : selected ? "ring-1 ring-brand-400" : "";
   return (
     <div id={`msg-${m.id}`} className={`flex ${out ? "justify-end" : "justify-start"} ${m.reactions.length ? "mb-4" : ""}`}>
       <div
@@ -480,7 +480,7 @@ function Bubble({
         {menu}
         {m.isNote && <div className="mb-1 text-xs font-semibold text-amber-800">Nota interna · {m.author?.name}</div>}
         {!m.isNote && out && (
-          <div className="mb-1 text-xs font-medium text-emerald-800">{m.isBot ? "🤖 Robô" : (m.author?.name ?? "Pelo celular")}</div>
+          <div className="mb-1 text-xs font-medium text-brand-800">{m.isBot ? "🤖 Robô" : (m.author?.name ?? "Pelo celular")}</div>
         )}
         {m.forwarded && <div className="mb-1 text-xs italic text-slate-500">↪ Encaminhada</div>}
         {m.quoted && (
@@ -489,9 +489,9 @@ function Bubble({
               e.stopPropagation();
               onQuoteClick(m.quoted!.id);
             }}
-            className="mb-1 block w-full rounded border-l-4 border-emerald-500 bg-black/5 px-2 py-1 text-left text-xs hover:bg-black/10"
+            className="mb-1 block w-full rounded border-l-4 border-brand-500 bg-black/5 px-2 py-1 text-left text-xs hover:bg-black/10"
           >
-            <div className="font-medium text-emerald-800">
+            <div className="font-medium text-brand-800">
               {m.quoted.direction === "IN" ? "Cliente" : (m.quoted.authorName ?? "Empresa")}
             </div>
             <div className={`line-clamp-2 text-slate-600 ${m.quoted.deleted ? "line-through" : ""}`}>
@@ -691,7 +691,7 @@ function Composer({
       <div className="mb-2 flex gap-1 text-xs">
         <button
           onClick={() => setMode("message")}
-          className={`rounded-full px-3 py-1 ${!note ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-700"}`}
+          className={`rounded-full px-3 py-1 ${!note ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-700"}`}
         >
           Mensagem
         </button>
@@ -708,9 +708,9 @@ function Composer({
       </div>
       {error && <div className="mb-2 text-sm text-red-600">{error}</div>}
       {replyTo && !note && (
-        <div className="mb-2 flex items-start gap-2 rounded-md border-l-4 border-emerald-500 bg-slate-100 px-3 py-2 text-xs">
+        <div className="mb-2 flex items-start gap-2 rounded-md border-l-4 border-brand-500 bg-slate-100 px-3 py-2 text-xs">
           <div className="min-w-0 flex-1">
-            <div className="font-medium text-emerald-800">
+            <div className="font-medium text-brand-800">
               Respondendo a {replyTo.direction === "IN" ? contactDisplayName : replyTo.isBot ? "Robô" : (replyTo.author?.name ?? "Empresa")}
             </div>
             <div className="truncate text-slate-600">{replyTo.text ?? "📎 Arquivo"}</div>
@@ -727,7 +727,7 @@ function Composer({
               {replies.length === 0 ? (
                 <>
                   Nenhuma resposta rápida cadastrada.{" "}
-                  <a href="/respostas-rapidas" className="text-emerald-700 underline">
+                  <a href="/respostas-rapidas" className="text-brand-700 underline">
                     Cadastrar
                   </a>
                 </>
@@ -745,9 +745,9 @@ function Composer({
                   pick(r);
                 }}
                 onMouseEnter={() => setPickIndex(i)}
-                className={`block w-full px-3 py-2 text-left ${i === Math.min(pickIndex, matches.length - 1) ? "bg-emerald-50" : ""}`}
+                className={`block w-full px-3 py-2 text-left ${i === Math.min(pickIndex, matches.length - 1) ? "bg-brand-50" : ""}`}
               >
-                <span className="font-mono text-sm font-semibold text-emerald-700">/{r.shortcut}</span>
+                <span className="font-mono text-sm font-semibold text-brand-700">/{r.shortcut}</span>
                 <span className="ml-2 line-clamp-1 text-sm text-slate-600">
                   {fillQuickReply(r.text, { contactName, agentName: user?.name })}
                 </span>
@@ -805,12 +805,12 @@ function Composer({
               ? "Escreva uma nota para a equipe…"
               : "Escreva uma mensagem… (/ para respostas rápidas · Enter envia · Shift+Enter quebra linha)"
           }
-          className="flex-1 resize-none rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          className="flex-1 resize-none rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
         />
         <button
           onClick={() => void submit()}
           disabled={busy || (!text.trim() && !file)}
-          className={`rounded-md px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${note ? "bg-amber-500 hover:bg-amber-600" : "bg-emerald-600 hover:bg-emerald-700"}`}
+          className={`rounded-md px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${note ? "bg-amber-500 hover:bg-amber-600" : "bg-brand-600 hover:bg-brand-700"}`}
         >
           {busy ? "Enviando…" : note ? "Salvar nota" : "Enviar"}
         </button>

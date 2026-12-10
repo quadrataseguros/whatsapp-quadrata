@@ -191,8 +191,7 @@ export function DigisacImportPage() {
               )}
               {p.messages && <MessagesPreview m={p.messages} />}
               <p className="text-xs text-slate-500">
-                Os contatos importados entram sem opt-in: a equipe só conversa quando o cliente escrever, como hoje. Nada que a
-                equipe já editou aqui é sobrescrito.
+                Nada que a equipe já editou aqui é sobrescrito.
               </p>
               {job.status === "ready" && (
                 <div className="flex gap-2">

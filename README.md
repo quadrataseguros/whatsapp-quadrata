@@ -10,7 +10,7 @@ Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 | 1. Base e atendentes | Monorepo, banco, login, perfis, cadastro de atendentes, deploy no Render | ✅ pronta |
 | 2. Conexão por QR Code | Conectar o número, status, reconexão, sessão salva no banco | ✅ pronta |
 | 3. Inbox compartilhada | Receber e enviar mensagens, atribuir e transferir conversas | ✅ pronta |
-| 4. Completar o MVP | Contatos, tags, opt-in, funil Kanban, notificações, histórico | ✅ pronta |
+| 4. Completar o MVP | Contatos, tags, funil Kanban, notificações, histórico | ✅ pronta |
 | 5. Robô de triagem | Departamentos, expediente, feriados e menu automático fora do horário | ✅ pronta |
 | 6. Ações na mensagem | Apagadas e editadas pelo cliente, reagir, responder, copiar, encaminhar, compartilhar, baixar, informações | ✅ pronta |
 | 7. Estatísticas | Chamados com protocolo, tempos com média e mediana, painel Agora, parados, por departamento, exportação | ✅ pronta |
@@ -65,9 +65,9 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 
 ### O que a etapa 4 entrega
 - Tela **Contatos**: busca por nome, telefone ou e-mail, filtro por tag, **Novo contato** (telefone com DDD; número sem +55 ganha o 55). Clicar num contato abre a ficha ao lado.
-- **Ficha do contato** (também ao lado da conversa, no botão **Ficha do contato**): nome, e-mail, observações, tags, opt-in, negócios e conversas.
+- **Ficha do contato** (também ao lado da conversa, no botão **Ficha do contato**): nome, e-mail, observações, tags, negócios e conversas.
 - **Tags** coloridas: qualquer atendente cria e aplica; só administrador renomeia ou exclui.
-- **Opt-in (LGPD)**: registra a data e como o cliente autorizou (ex.: "pediu cotação pelo site"); pode ser retirado, e tudo fica no histórico. **Regra:** o sistema só deixa puxar conversa (botão **Abrir conversa** na ficha) com quem nunca escreveu se o opt-in estiver registrado. Quem já escreveu pode ser respondido normalmente.
+- **Abrir conversa** na ficha: qualquer atendente pode mandar a primeira mensagem para um contato, mesmo que ele nunca tenha escrito. (O opt-in foi retirado do sistema a pedido do Fabricio em 10/12/2026: a corretora só fala com quem pediu atendimento e não faz listas de transmissão.)
 - **Exportar dados** do contato em JSON (dados, tags, negócios e mensagens, sem notas internas) e **Excluir contato** (só administrador; apaga conversas, mensagens e arquivos).
 - Tela **Funil**: quadro Kanban com as etapas Novo lead, Em cotação, Proposta enviada, Fechado e Perdido. Arraste os cartões entre etapas e dentro da coluna; cada coluna mostra a soma dos valores. Filtro **Meus negócios** e busca.
 - **Negócio**: título, cliente, responsável e valor opcional. Clique no cartão para editar, ver o histórico (quem criou e cada mudança de etapa) e abrir a conversa do cliente.
@@ -75,8 +75,8 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - **Avisos de mensagem nova** em conversas suas ou sem dono: bipe, número de mensagens no título da aba e, se ativado em **Ativar avisos do navegador**, notificação do sistema mesmo com a aba em segundo plano. O som pode ser desligado no menu.
 
 #### Como testar a etapa 4
-1. **Contatos > Novo contato**: cadastre seu próprio celular. Em **Abrir conversa**, o sistema recusa porque não há opt-in.
-2. Clique em **Registrar opt-in**, escreva a origem e tente de novo: a conversa abre e você pode mandar a primeira mensagem.
+1. **Contatos > Novo contato**: cadastre seu próprio celular.
+2. Clique em **Abrir conversa**: a conversa abre e você pode mandar a primeira mensagem.
 3. Crie uma tag e aplique. Filtre a lista por ela.
 4. Na ficha, **+ Novo negócio**. Vá em **Funil** e arraste o cartão para "Em cotação". Abra o cartão: o histórico mostra a mudança.
 5. Com o painel aberto em outra aba, mande uma mensagem de outro celular: toca o bipe e o título da aba mostra "(1)".
@@ -141,6 +141,30 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - "Minha conta" e "Sair" ficam no menu do usuário, à direita; o sino liga e desliga o som de nova mensagem.
 - Tons de azul da marca (azul `#2a8bff` e azul-marinho `#0c2749`), logomarca pequena no canto e como marca d'água bem discreta no fundo. O verde ficou só para "conectado", "online" e mensagens de sucesso.
 
+### Versão para celular
+
+O mesmo painel se adapta a telas pequenas (abaixo de 768 px). No computador nada muda.
+
+- **Menu** na barra de baixo: Conversas, Funil, Contatos e Respostas. Para o administrador, **Mais** abre Estatísticas, Robô, Conexões e Atendentes. Minha conta e Sair ficam no avatar, no topo.
+- **Conversas**: a lista ocupa a tela; ao tocar, a conversa abre em tela cheia com a seta de voltar. O ícone de ficha abre os dados do contato por cima da conversa, e o **⋮** reúne atendente, departamento e arquivar/reabrir. **Assumir** fica sempre à vista.
+- **Mensagens**: segure o dedo meio segundo sobre a mensagem para abrir o menu (reagir, responder, copiar, encaminhar…). No celular o Enter quebra a linha; envie pelo botão.
+- **Funil**: as etapas deslizam para o lado e cada cartão tem **Mover para…** no lugar de arrastar.
+- **Contatos e telas de admin**: margens menores, tabelas com rolagem lateral e a ficha do contato em tela cheia.
+- **Instalável (PWA)**: o painel tem ícone e abre sem a barra do navegador.
+  - Android (Chrome): menu **⋮ > Instalar app** (ou **Adicionar à tela inicial**).
+  - iPhone (Safari): botão **Compartilhar > Adicionar à Tela de Início**.
+
+Fica para depois: aviso de mensagem com o app fechado (notificação push).
+
+#### Como testar a versão para celular
+1. No celular, abra o endereço do painel e entre.
+2. Toque numa conversa: ela abre em tela cheia. Volte pela seta.
+3. Segure o dedo numa mensagem: abre o menu. Reaja com 👍.
+4. No Funil, use **Mover para…** num cartão e confira a etapa nova.
+5. Instale pelo menu do navegador e abra pelo ícone da Quadrata.
+6. No computador, sem mudanças: arrastar no funil, menu no topo e ficha ao lado continuam como antes.
+7. Sem celular à mão: no Chrome do computador, F12 > ícone de celular (Ctrl+Shift+M) e escolha um iPhone.
+
 ### Equipe inicial
 - Na subida do servidor, se a variável `TEAM_INITIAL_PASSWORD` estiver preenchida no Render, são criados como atendentes os que ainda não têm login: Pamela Leite, Quadrata Seguros, Dyovanna Mablym, Manuella, Alana Pinheiro e Lillyan (e-mail `nome@quadrataseguros.com`). A lista fica em `INITIAL_TEAM`, em `apps/api/src/modules/users/service.ts`.
 - Quem já existe não é alterado. Cada pessoa troca a senha em "Minha conta". Depois da primeira subida, a variável pode ser apagada.
@@ -150,7 +174,6 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - Você informa o endereço da conta e um token pessoal (Digisac › Conta › API › Tokens de acesso pessoal). O token fica só na memória durante a leitura: não é salvo, não aparece no log e some da tela.
 - **Prévia antes de gravar:** contatos novos, existentes que ganham dados ou tags, sem mudança, duplicados do Digisac (juntados em um só) e sem telefone válido (grupos, por exemplo), mais as tags e respostas rápidas novas.
 - **Regras:** telefone padronizado (E.164); contato que já existe aqui só ganha o que está vazio (nome, nome do WhatsApp, e-mail) e as tags que faltam; nada que a equipe editou é sobrescrito. Tags com o mesmo nome e cor. Respostas rápidas com atalho gerado do título (ex.: "Dados Pix" → `/dados-pix`); texto igual a uma que já existe não é repetido.
-- **Sem opt-in:** os importados entram sem opt-in, como pediu o Fabricio (a equipe só conversa quando o cliente escreve).
 - Pode rodar de novo sem duplicar. Se sair da tela no meio, ao voltar ela retoma a importação em andamento (a leitura segue no servidor; um novo deploy interrompe e é preciso começar de novo).
 
 ### Histórico de conversas do Digisac (só textos)

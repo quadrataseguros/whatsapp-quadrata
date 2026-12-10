@@ -250,7 +250,7 @@ describe("importação", () => {
     expect(done.result).toMatchObject({ contactsCreated: 2, contactsUpdated: 1, tagsCreated: 2, quickRepliesCreated: 1 });
 
     const carlos = await ctx.prisma.contact.findUniqueOrThrow({ where: { waId: "5511999990001" }, include: { tags: { include: { tag: true } } } });
-    expect(carlos).toMatchObject({ name: "Carlos Silva", pushName: "Carlos WhatsApp", optIn: false });
+    expect(carlos).toMatchObject({ name: "Carlos Silva", pushName: "Carlos WhatsApp" });
     expect(carlos.tags.map((t) => t.tag.name)).toEqual(["Lead - Auto"]);
     const bia = await ctx.prisma.contact.findUniqueOrThrow({ where: { waId: "5511999990002" }, include: { tags: { include: { tag: true } } } });
     expect(bia.tags.map((t) => t.tag.name).sort()).toEqual(["Lead - Auto", "Renovação"]);

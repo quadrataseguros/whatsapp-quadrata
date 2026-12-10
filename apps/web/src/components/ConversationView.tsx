@@ -15,6 +15,8 @@ import { formatDay, formatSize, formatTime } from "../lib/format";
 import { Avatar } from "./Avatar";
 import { ContactPanel } from "./ContactPanel";
 import { useNavigate, useSearchParams } from "react-router";
+import { ArrowLeft, EllipsisVertical, IdCard, X } from "lucide-react";
+import { useIsMobile, useMediaQuery } from "../lib/useMediaQuery";
 import { ForwardModal, InfoModal, MessageMenu, ShareModal, Toast, type MessageAction } from "./MessageActions";
 
 type Item = { kind: "message"; at: string; m: ChatMessage } | { kind: "event"; at: string; e: ConversationEvent };
@@ -91,12 +93,19 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [messages, selected]);
-  const [panelOpen, setPanelOpen] = useState(() => localStorage.getItem("inbox.panel") !== "0");
-  const togglePanel = () =>
-    setPanelOpen((v) => {
+  const isMobile = useIsMobile();
+  const [panelPref, setPanelPref] = useState(() => localStorage.getItem("inbox.panel") !== "0");
+  // No celular a ficha abre por cima da conversa, só quando pedida.
+  const [mobilePanel, setMobilePanel] = useState(false);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const panelOpen = isMobile ? mobilePanel : panelPref;
+  const togglePanel = () => {
+    if (isMobile) return setMobilePanel((v) => !v);
+    setPanelPref((v) => {
       localStorage.setItem("inbox.panel", v ? "0" : "1");
       return !v;
     });
+  };
 
   const load = useCallback(async () => {
     try {
@@ -212,14 +221,23 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
   return (
     <div className="flex h-full">
     <div className="flex min-w-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Avatar name={conv.contact.displayName} url={conv.contact.avatarUrl} size={44} />
+      <header className="flex items-center justify-between gap-2 border-b border-slate-200 bg-white px-2 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] md:flex-wrap md:gap-3 md:px-5 md:py-3">
+        <div className="flex min-w-0 items-center gap-2 md:gap-3">
+          <button
+            onClick={() => navigate("/")}
+            className="rounded-full p-2 text-slate-600 active:bg-slate-100 md:hidden"
+            aria-label="Voltar para a lista"
+          >
+            <ArrowLeft size={22} aria-hidden />
+          </button>
+          <button onClick={() => isMobile && togglePanel()} className="shrink-0 md:cursor-default" tabIndex={isMobile ? 0 : -1}>
+            <Avatar name={conv.contact.displayName} url={conv.contact.avatarUrl} size={isMobile ? 38 : 44} />
+          </button>
           <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h2 className="truncate text-lg font-semibold">{conv.contact.displayName}</h2>
+            <h2 className="truncate text-base font-semibold md:text-lg">{conv.contact.displayName}</h2>
           </div>
-          <div className="text-sm text-slate-500">
+          <div className="truncate text-xs text-slate-500 md:whitespace-normal md:text-sm">
             {phone && phone !== conv.contact.displayName ? `${phone} · ` : ""}
             {conv.connection.name}
             {conv.status === "ARCHIVED" && " · Arquivada"}
@@ -231,11 +249,27 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
           </div>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center md:hidden">
+          {!mine && (
+            <button
+              onClick={() => void act("assign", { userId: user!.id })}
+              className="mr-1 rounded-md bg-brand-600 px-3 py-1.5 text-sm font-medium text-white active:bg-brand-700"
+            >
+              Assumir
+            </button>
+          )}
+          <button onClick={() => togglePanel()} className="rounded-full p-2 text-slate-600 active:bg-slate-100" aria-label="Ficha do contato">
+            <IdCard size={22} aria-hidden />
+          </button>
+          <button onClick={() => setActionsOpen(true)} className="rounded-full p-2 text-slate-600 active:bg-slate-100" aria-label="Mais ações">
+            <EllipsisVertical size={22} aria-hidden />
+          </button>
+        </div>
+        <div className="hidden flex-wrap items-center gap-2 md:flex">
           <button
             onClick={() => togglePanel()}
             className={`rounded-md border px-3 py-1.5 text-sm ${panelOpen ? "border-brand-600 bg-brand-50 text-brand-800" : "border-slate-300 bg-white hover:bg-slate-50"}`}
-            title="Dados, tags, opt-in e negócios do contato"
+            title="Dados, tags e negócios do contato"
           >
             Ficha do contato
           </button>
@@ -293,9 +327,68 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
         </div>
       </header>
 
+      {actionsOpen && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/40 md:hidden" onClick={() => setActionsOpen(false)}>
+          <div
+            className="w-full space-y-4 rounded-t-2xl bg-white px-5 pb-[calc(env(safe-area-inset-bottom)+1rem)] pt-2 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mx-auto h-1 w-10 rounded-full bg-slate-300" />
+            {protocol && <div className="text-xs text-slate-500">Protocolo <span className="font-mono">{protocol}</span></div>}
+            <label className="block text-sm text-slate-600">
+              Atendente
+              <select
+                value={conv.assignedTo?.id ?? ""}
+                onChange={(e) => {
+                  setActionsOpen(false);
+                  void act("assign", { userId: e.target.value || null });
+                }}
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-2"
+              >
+                <option value="">Não atribuída</option>
+                {team.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.id === user?.id ? `${u.name} (você)` : u.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-sm text-slate-600">
+              Departamento
+              <select
+                value={conv.department?.id ?? ""}
+                onChange={(e) => {
+                  setActionsOpen(false);
+                  void act("department", { departmentId: e.target.value || null });
+                }}
+                className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2 py-2"
+              >
+                <option value="">Sem departamento</option>
+                {departments
+                  .filter((d) => d.active || d.id === conv.department?.id)
+                  .map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <button
+              onClick={() => {
+                setActionsOpen(false);
+                void act(conv.status === "OPEN" ? "archive" : "reopen");
+              }}
+              className="w-full rounded-md border border-slate-300 bg-white py-2.5 font-medium text-slate-800 active:bg-slate-50"
+            >
+              {conv.status === "OPEN" ? "Arquivar conversa" : "Reabrir conversa"}
+            </button>
+          </div>
+        </div>
+      )}
+
       {error && <div className="bg-red-50 px-5 py-2 text-sm text-red-700">{error}</div>}
 
-      <div ref={scroller} onScroll={onScroll} className="flex-1 space-y-2 overflow-y-auto px-5 py-4">
+      <div ref={scroller} onScroll={onScroll} className="flex-1 space-y-2 overflow-y-auto overscroll-contain px-3 py-3 md:px-5 md:py-4">
         {items.map((it, i) => {
           const prev = items[i - 1];
           const newDay = !prev || formatDay(prev.at) !== formatDay(it.at);
@@ -322,6 +415,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
                         onReact={(e) => void react(it.m, e)}
                         onAction={(a) => action(it.m, a)}
                         onClose={() => setMenuFor(null)}
+                        sheet={isMobile}
                       />
                     ) : null
                   }
@@ -386,7 +480,13 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
       <Toast text={toast} />
     </div>
     {panelOpen && (
-      <aside className="w-80 shrink-0 overflow-y-auto border-l border-slate-200 bg-white">
+      <aside className="fixed inset-0 z-40 overflow-y-auto bg-white pb-[env(safe-area-inset-bottom)] md:static md:z-auto md:w-80 md:shrink-0 md:border-l md:border-slate-200 md:pb-0">
+        <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-slate-200 bg-white px-2 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] md:hidden">
+          <button onClick={() => setMobilePanel(false)} className="rounded-full p-2 text-slate-600 active:bg-slate-100" aria-label="Fechar ficha">
+            <X size={22} aria-hidden />
+          </button>
+          <span className="font-semibold">Ficha do contato</span>
+        </div>
         <ContactPanel
           key={conv.contact.id}
           contactId={conv.contact.id}
@@ -457,15 +557,13 @@ function Bubble({
         ? "bg-brand-100"
         : "bg-white";
   const ring = highlight ? "ring-2 ring-amber-400" : selected ? "ring-1 ring-brand-400" : "";
+  const longPress = useLongPress((el) => onMenu(el.getBoundingClientRect().top));
   return (
     <div id={`msg-${m.id}`} className={`flex ${out ? "justify-end" : "justify-start"} ${m.reactions.length ? "mb-4" : ""}`}>
       <div
         onClick={onSelect}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onMenu(e.currentTarget.getBoundingClientRect().top);
-        }}
-        className={`group relative max-w-[70%] rounded-lg px-3 py-2 text-sm shadow-sm transition ${style} ${ring} ${deleted ? "border border-dashed border-red-300 opacity-80" : ""}`}
+        {...longPress}
+        className={`no-callout group relative max-w-[85%] rounded-lg md:max-w-[70%] px-3 py-2 text-sm shadow-sm transition ${style} ${ring} ${deleted ? "border border-dashed border-red-300 opacity-80" : ""}`}
       >
         <button
           onClick={(e) => {
@@ -548,6 +646,47 @@ function Bubble({
   );
 }
 
+/** Toque longo (meio segundo) no celular abre o menu da mensagem, como no WhatsApp. */
+function useLongPress(onLong: (el: HTMLElement) => void) {
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const fired = useRef(false);
+  const touching = useRef(false);
+  const cancel = () => clearTimeout(timer.current);
+  useEffect(() => cancel, []);
+  return {
+    // Clique direito no computador; no Android o toque longo também gera este evento.
+    onContextMenu: (e: React.MouseEvent<HTMLElement>) => {
+      e.preventDefault();
+      cancel();
+      if (touching.current && fired.current) return;
+      fired.current = true;
+      onLong(e.currentTarget);
+    },
+    onTouchStart: (e: React.TouchEvent<HTMLElement>) => {
+      fired.current = false;
+      touching.current = true;
+      const el = e.currentTarget;
+      cancel();
+      timer.current = setTimeout(() => {
+        fired.current = true;
+        navigator.vibrate?.(15);
+        onLong(el);
+      }, 500);
+    },
+    onTouchMove: cancel,
+    onTouchEnd: (e: React.TouchEvent<HTMLElement>) => {
+      cancel();
+      touching.current = false;
+      // Depois do toque longo, não deixa o toque virar clique (ex.: abrir imagem).
+      if (fired.current) e.preventDefault();
+    },
+    onTouchCancel: () => {
+      cancel();
+      touching.current = false;
+    },
+  };
+}
+
 function MediaBlock({ m }: { m: ChatMessage }) {
   if (!m.media) return null;
   const url = `/api/media/${m.media.id}`;
@@ -585,6 +724,8 @@ function Composer({
   onSent: () => Promise<void>;
 }) {
   const { user } = useAuth();
+  const isMobile = useIsMobile();
+  const coarsePointer = useMediaQuery("(pointer: coarse)");
   const [mode, setMode] = useState<"message" | "note">("message");
   const [text, setText] = useState("");
   const [replies, setReplies] = useState<QuickReply[]>([]);
@@ -684,7 +825,8 @@ function Composer({
       setPickerClosed(true);
       return;
     }
-    if (e.key === "Enter" && !e.shiftKey) {
+    // No celular o Enter quebra a linha (como no WhatsApp); envia pelo botão.
+    if (e.key === "Enter" && !e.shiftKey && !coarsePointer) {
       e.preventDefault();
       void submit();
     }
@@ -692,7 +834,7 @@ function Composer({
 
   const note = mode === "note";
   return (
-    <div className={`border-t border-slate-200 p-3 ${note ? "bg-amber-50" : "bg-white"}`}>
+    <div className={`border-t border-slate-200 p-2 pb-[calc(env(safe-area-inset-bottom)+0.5rem)] md:p-3 ${note ? "bg-amber-50" : "bg-white"}`}>
       <div className="mb-2 flex gap-1 text-xs">
         <button
           onClick={() => setMode("message")}
@@ -709,7 +851,7 @@ function Composer({
         >
           Nota interna
         </button>
-        {note && <span className="self-center pl-2 text-amber-700">Só a equipe vê. Não é enviada ao cliente.</span>}
+        {note && <span className="hidden self-center pl-2 text-amber-700 sm:inline">Só a equipe vê. Não é enviada ao cliente.</span>}
       </div>
       {error && <div className="mb-2 text-sm text-red-600">{error}</div>}
       {replyTo && !note && (
@@ -759,7 +901,7 @@ function Composer({
               </button>
             ))
           )}
-          <div className="border-t border-slate-100 px-3 py-1 text-xs text-slate-400">
+          <div className="hidden border-t border-slate-100 px-3 py-1 text-xs text-slate-400 md:block">
             ↑ ↓ para escolher · Enter para usar · Esc para fechar
           </div>
         </div>
@@ -770,7 +912,7 @@ function Composer({
           <button onClick={() => setFile(null)} className="text-xs text-red-600 hover:underline">
             remover
           </button>
-          <span className="text-xs text-slate-400">O texto abaixo vai como legenda.</span>
+          <span className="hidden text-xs text-slate-400 sm:inline">O texto abaixo vai como legenda.</span>
         </div>
       )}
       <div className="flex items-end gap-2">
@@ -804,13 +946,17 @@ function Composer({
           lang="pt-BR"
           autoCorrect="on"
           autoCapitalize="sentences"
-          rows={2}
+          rows={isMobile ? 1 : 2}
           placeholder={
             note
-              ? "Escreva uma nota para a equipe…"
-              : "Escreva uma mensagem… (/ para respostas rápidas · Enter envia · Shift+Enter quebra linha)"
+              ? isMobile
+                ? "Nota só para a equipe…"
+                : "Escreva uma nota para a equipe…"
+              : isMobile
+                ? "Mensagem (/ para respostas)"
+                : "Escreva uma mensagem… (/ para respostas rápidas · Enter envia · Shift+Enter quebra linha)"
           }
-          className="flex-1 resize-none rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+          className="max-h-32 min-w-0 flex-1 resize-none rounded-md border border-slate-300 px-3 py-2 text-sm [field-sizing:content] focus:border-brand-500 focus:outline-none md:[field-sizing:fixed]"
         />
         <button
           onClick={() => void submit()}

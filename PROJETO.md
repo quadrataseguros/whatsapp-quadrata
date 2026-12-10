@@ -23,7 +23,7 @@ Não é um sistema para clientes finais. Uso exclusivo da equipe interna.
   2. **Fase 2 (validação com a equipe):** testes internos, carga, desconexões e transferência entre atendentes.
   3. **Fase 3 (troca):** migrar o número **+55 11 4782 0888** (QUADRATA CORRETORA DE SEGUROS, "Atendimento 24h - Menu Vendas"), que hoje está ativo no Digisac. Só acontece quando tudo estiver validado, em horário de pouco movimento, com plano de volta.
 - **Canal de conexão (decisão revisada em 08/12/2026):** conexão por **QR Code como aparelho vinculado** (mesmo modelo do WhatsApp Web e do Digisac), usando a biblioteca **Baileys**. O WhatsApp Business comum continua instalado e funcionando no celular. Não usa a WhatsApp Business Cloud API da Meta e não exige verificação da empresa na Meta.
-- **Risco aceito pelo cliente:** não é um canal oficial da Meta, então existe risco de bloqueio do número. Para reduzir o risco: nada de disparo em massa para quem não iniciou contato, respeitar opt-in e manter volume de envio compatível com atendimento humano.
+- **Risco aceito pelo cliente:** não é um canal oficial da Meta, então existe risco de bloqueio do número. Para reduzir o risco: nada de disparo em massa para quem não iniciou contato e manter volume de envio compatível com atendimento humano.
 - **Preparar para o futuro:** o código de envio e recebimento fica atrás de uma interface de "provedor" (`WhatsAppProvider`), para permitir trocar para a Cloud API oficial sem reescrever a inbox.
 
 ---
@@ -55,7 +55,6 @@ Não é um sistema para clientes finais. Uso exclusivo da equipe interna.
 6. **Contatos**
    - Cadastro com nome, telefone (formato E.164), e-mail, observações.
    - Tags para classificar contatos.
-   - Registro de opt-in (consentimento para receber mensagens).
    - Histórico de interações por contato.
 7. **Funil de vendas**
    - Etapas configuráveis (ex.: Novo lead, Em cotação, Proposta enviada, Fechado, Perdido).
@@ -80,7 +79,7 @@ Não é um sistema para clientes finais. Uso exclusivo da equipe interna.
 ## 4. Requisitos não funcionais
 
 - **Segurança:** senhas com hash (bcrypt ou argon2). Credenciais da sessão do WhatsApp criptografadas em repouso, nunca expostas no frontend. Todas as rotas da API autenticadas, exceto login e verificação de saúde.
-- **LGPD:** registrar base legal e data de opt-in por contato. Permitir exclusão e exportação dos dados de um contato. Não registrar dados sensíveis além do necessário.
+- **LGPD:** permitir exclusão e exportação dos dados de um contato. Não registrar dados sensíveis além do necessário.
 - **Confiabilidade:** nenhuma mensagem recebida pode ser perdida. Mensagem recebida é gravada no banco antes de qualquer outro processamento. Envios que falham são retentados com limite e registrados.
 - **Logs:** registrar erros e eventos relevantes, sem expor tokens ou conteúdo sensível.
 - **Desempenho:** lista de conversas e abertura de uma conversa devem responder em menos de 1 segundo para o volume previsto (dezenas de atendentes, milhares de contatos).
@@ -147,7 +146,7 @@ whatsapp-quadrata/
 
 - **User:** id, nome, e-mail, senha_hash, perfil (admin | atendente), ativo, criado_em.
 - **Connection:** id, nome, phone_number (E.164), status, credenciais_sessao_criptografadas, criado_em.
-- **Contact:** id, nome, telefone (E.164, único), email, observacoes, opt_in (bool), opt_in_em, opt_in_origem, criado_em.
+- **Contact:** id, nome, telefone (E.164, único), email, observacoes, criado_em.
 - **Tag:** id, nome, cor. **ContactTag:** contact_id, tag_id.
 - **Conversation:** id, connection_id, contact_id, status (aberta | arquivada), atribuido_a (user_id, opcional), ultima_mensagem_cliente_em, ultima_mensagem_em, criado_em.
 - **Message:** id, conversation_id, direcao (entrada | saida), tipo (texto | imagem | audio | documento), conteudo, midia_url, wa_message_id (único), status (enviada | entregue | lida | falhou), autor_id (user, se saída), nota_interna (bool), criado_em.
@@ -168,7 +167,7 @@ whatsapp-quadrata/
 4. **Formato E.164:** telefones sempre normalizados (ex.: 5511938035700).
 5. **Duplicadas:** usar o id da mensagem do WhatsApp como chave única.
 6. **Status de mensagem:** atualizar Message.status a partir dos recibos de entrega e leitura.
-7. **Volume de envio:** sem disparo em massa no MVP. Opt-in registrado antes de iniciar conversa com quem não escreveu primeiro.
+7. **Volume de envio:** sem disparo em massa no MVP. Sem opt-in (decisão de 10/12/2026): a corretora só fala com quem pediu atendimento e não faz listas de transmissão ou campanhas, então o atendente pode mandar a primeira mensagem.
 8. **Mídia:** baixar a mídia recebida logo na chegada e armazenar.
 9. **Celular:** o celular com o WhatsApp Business precisa entrar na internet de tempos em tempos (a cada 14 dias, no máximo), senão o WhatsApp desvincula os aparelhos.
 
@@ -210,7 +209,7 @@ Regras:
 - Atendente responde e o cliente recebe.
 - Conversa pode ser transferida entre dois atendentes, com registro no histórico.
 - Status de entrega e leitura atualizam na tela.
-- Contato pode ser criado, marcado com tag, movido no funil e ter opt-in registrado.
+- Contato pode ser criado, marcado com tag, e movido no funil.
 - Nenhuma credencial de sessão aparece em logs ou respostas da API.
 - Painel e API funcionam no Render, com banco de dados persistente.
 
@@ -225,7 +224,7 @@ Regras:
 5. Inbox: lista, histórico, atribuição e transferência.
 6. Envio de mensagens (texto e mídia).
 7. Respostas rápidas.
-8. Contatos, tags e opt-in.
+8. Contatos e tags.
 9. Funil e Kanban.
 10. Histórico de eventos e notificações.
 11. Testes dos fluxos principais.
@@ -242,7 +241,7 @@ Cada etapa deve ser concluída, testada e aprovada antes da próxima. Não avan�
 - Escreva código em português nas mensagens e textos da interface. Nomes de variáveis e funções em inglês.
 - Não implemente funcionalidades fora do escopo do MVP.
 - Não coloque tokens, senhas ou chaves no código nem em arquivos versionados. Use `.env.example` com nomes de variáveis, sem valores.
-- Adicione testes para regras críticas: permissões por perfil, criptografia da sessão, deduplicação de mensagens e opt-in.
+- Adicione testes para regras críticas: permissões por perfil, criptografia da sessão, deduplicação de mensagens.
 - Ao final de cada etapa, atualize o README com o que foi feito e como testar.
 - Não execute comandos que alterem o Digisac ou o número 4782 sem confirmação explícita.
 

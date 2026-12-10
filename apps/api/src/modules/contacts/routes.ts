@@ -3,7 +3,6 @@ import {
   contactTagsSchema,
   contactUpdateSchema,
   createContactSchema,
-  optInSchema,
   startConversationSchema,
   tagSchema,
   type ContactDetail,
@@ -26,7 +25,6 @@ type SummaryRow = {
   phone: string | null;
   email: string | null;
   avatarMediaId: string | null;
-  optIn: boolean;
   tags: { tag: { id: string; name: string; color: string } }[];
   conversations: { lastMessageAt: Date }[];
 };
@@ -41,12 +39,11 @@ function toSummary(c: SummaryRow): ContactSummary {
     email: c.email,
     avatarUrl: avatarUrl(c.avatarMediaId),
     tags: c.tags.map((t) => toTag(t.tag)),
-    optIn: c.optIn,
     lastMessageAt: c.conversations[0]?.lastMessageAt.toISOString() ?? null,
   };
 }
 
-/** Contatos, tags, opt-in (LGPD), exportação e exclusão de dados. */
+/** Contatos, tags, exportação e exclusão de dados. */
 export async function contactRoutes(app: FastifyInstance) {
   const prisma = app.prisma;
   app.addHook("preHandler", app.authenticate);
@@ -84,8 +81,6 @@ export async function contactRoutes(app: FastifyInstance) {
     return {
       ...toSummary(c),
       notes: c.notes,
-      optInAt: c.optInAt?.toISOString() ?? null,
-      optInSource: c.optInSource,
       createdAt: c.createdAt.toISOString(),
       conversations: c.conversations.map((v) => ({
         id: v.id,
@@ -172,29 +167,6 @@ export async function contactRoutes(app: FastifyInstance) {
     return { contact: await detail(req.params.id) };
   });
 
-  // ------------------------------------------------------------ opt-in (LGPD)
-
-  app.post<{ Params: { id: string } }>("/contacts/:id/opt-in", async (req) => {
-    const { source } = optInSchema.parse(req.body);
-    await loadContact(req.params.id);
-    await prisma.contact.update({
-      where: { id: req.params.id },
-      data: { optIn: true, optInAt: new Date(), optInSource: source },
-    });
-    await contactEvent("OPT_IN", req.params.id, actorOf(req), { source });
-    return { contact: await detail(req.params.id) };
-  });
-
-  app.delete<{ Params: { id: string } }>("/contacts/:id/opt-in", async (req) => {
-    await loadContact(req.params.id);
-    await prisma.contact.update({
-      where: { id: req.params.id },
-      data: { optIn: false, optInAt: null, optInSource: null },
-    });
-    await contactEvent("OPT_OUT", req.params.id, actorOf(req));
-    return { contact: await detail(req.params.id) };
-  });
-
   // ------------------------------------------------------------ iniciar conversa
 
   /** Números conectados, para escolher por qual falar com o contato. */
@@ -223,12 +195,6 @@ export async function contactRoutes(app: FastifyInstance) {
     }
 
     if (!contact.phone) throw badRequest("Contato sem telefone");
-    const wroteBefore = await prisma.conversation.count({
-      where: { contactId: contact.id, lastIncomingAt: { not: null } },
-    });
-    if (!contact.optIn && !wroteBefore) {
-      throw badRequest("Registre o opt-in do contato antes de iniciar a conversa");
-    }
     const conv = await prisma.conversation.create({
       data: {
         connectionId,
@@ -271,9 +237,6 @@ export async function contactRoutes(app: FastifyInstance) {
         telefone: c.phone,
         email: c.email,
         observacoes: c.notes,
-        optIn: c.optIn,
-        optInEm: c.optInAt?.toISOString() ?? null,
-        optInOrigem: c.optInSource,
         criadoEm: c.createdAt.toISOString(),
         tags: c.tags.map((t) => t.tag.name),
       },

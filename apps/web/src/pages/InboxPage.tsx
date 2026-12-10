@@ -66,7 +66,9 @@ export function InboxPage() {
 
   return (
     <div className="flex h-full">
-      <section className="flex w-96 shrink-0 flex-col border-r border-slate-200 bg-white">
+      <section
+        className={`w-full shrink-0 flex-col border-r border-slate-200 bg-white md:flex md:w-80 lg:w-96 ${selectedId ? "hidden" : "flex"}`}
+      >
         <div className="border-b border-slate-200 p-3">
           <input
             value={q}
@@ -114,7 +116,7 @@ export function InboxPage() {
             <Link
               key={c.id}
               to={`/conversas/${c.id}`}
-              className={`flex gap-3 border-b border-slate-100 px-4 py-3 hover:bg-slate-50 ${c.id === selectedId ? "bg-brand-50" : ""}`}
+              className={`flex gap-3 border-b border-slate-100 px-4 py-3 hover:bg-slate-50 active:bg-slate-100 ${c.id === selectedId ? "bg-brand-50" : ""}`}
             >
               <Avatar name={c.contact.displayName} url={c.contact.avatarUrl} size={44} />
               <div className="min-w-0 flex-1">
@@ -142,7 +144,7 @@ export function InboxPage() {
         </div>
       </section>
 
-      <section className="flex-1 bg-slate-100">
+      <section className={`min-w-0 flex-1 bg-slate-100 ${selectedId ? "block" : "hidden md:block"}`}>
         {selectedId ? (
           <ConversationView key={selectedId} id={selectedId} onChanged={load} />
         ) : (

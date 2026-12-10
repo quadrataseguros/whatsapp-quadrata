@@ -243,6 +243,7 @@ export async function inboxRoutes(app: FastifyInstance) {
             actorName: d.actorName ?? null,
             fromName: d.fromName ?? null,
             toName: d.toName ?? null,
+            protocol: d.protocol ?? null,
             createdAt: e.createdAt.toISOString(),
           };
         }),

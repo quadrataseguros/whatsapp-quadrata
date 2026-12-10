@@ -193,6 +193,16 @@ Fica para depois: aviso de mensagem com o app fechado (notificação push).
 5. Para o histórico, rode de novo marcando "Trazer também o histórico das conversas" (comece com 3 meses). Confira as mensagens de exemplo na prévia, confirme e abra uma conversa em Conversas › Arquivadas: as mensagens aparecem com a etiqueta "Digisac".
 6. Apague o token no Digisac.
 
+### Emojis e Encerrar atendimento
+- **Emojis no campo de envio:** botão 😊 ao lado do clipe abre uma caixinha com emojis por grupo (carinhas, gestos, corações e símbolos, objetos, lugares e transporte, comida e festa) e a aba "Usados por último", guardada no navegador. O emoji entra onde está o cursor. Funciona também na nota interna. Sem biblioteca nova.
+- **Encerrar atendimento:** o antigo botão Arquivar agora se chama "Encerrar atendimento" e pede confirmação mostrando o protocolo. Ele fecha o protocolo (chamado das estatísticas) e move a conversa para Arquivadas, como o Arquivar já fazia. Nada é enviado ao cliente.
+- Na conversa fica o registro "Fulano encerrou o atendimento · Protocolo 2026-000123". Se o cliente escrever de novo, a conversa volta para a fila com um protocolo novo.
+
+#### Como testar
+1. Abra uma conversa, clique em 😊 e escolha alguns emojis no meio de um texto; envie. Abra de novo: a aba 🕘 mostra os últimos usados.
+2. Clique em **Encerrar atendimento**, confira o protocolo na janela e confirme. A conversa sai das abertas, aparece em Arquivadas e mostra o registro com o protocolo.
+3. Mande uma mensagem do celular do cliente: a conversa volta para a fila e o topo mostra um protocolo novo.
+
 ## Estrutura
 
 ```

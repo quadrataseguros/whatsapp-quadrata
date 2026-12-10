@@ -14,6 +14,8 @@ export async function digisacRoutes(app: FastifyInstance) {
     return { job: await svc.start(req.currentUser.id, parsed.data) };
   });
 
+  app.get("/digisac/import/current", async () => ({ job: svc.latest() }));
+
   app.get<{ Params: { id: string } }>("/digisac/import/:id", async (req) => ({ job: svc.get(req.params.id) }));
 
   app.post<{ Params: { id: string } }>("/digisac/import/:id/apply", async (req) => ({ job: svc.apply(req.params.id) }));

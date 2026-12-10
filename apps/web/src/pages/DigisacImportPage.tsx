@@ -23,6 +23,15 @@ export function DigisacImportPage() {
   const [connectionId, setConnectionId] = useState("");
   const [months, setMonths] = useState(6);
 
+  // Voltou para a tela: retoma a importação que está lendo, aguardando confirmação ou gravando.
+  useEffect(() => {
+    api<{ job: DigisacJob | null }>("/digisac/import/current")
+      .then((r) => {
+        if (r.job && r.job.status !== "error") setJob((prev) => prev ?? r.job);
+      })
+      .catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     api<{ connections: PublicConnection[] }>("/connections")
       .then((r) => {

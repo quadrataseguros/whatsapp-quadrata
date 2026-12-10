@@ -217,6 +217,14 @@ describe("histórico: importação", () => {
     expect(fallback.job.preview!.messages!.new).toBe(6);
   });
 
+  it("a tela retoma a importação mais recente", async () => {
+    const { id } = await run(fakeDigisac(), { connectionId, months: 6 });
+    const current = (await req("GET", "/digisac/import/current")).json<{ job: DigisacJob }>().job;
+    expect(current).toMatchObject({ id, status: "ready" });
+    expect(current.preview!.messages!.new).toBe(6);
+    expect((await req("GET", "/digisac/import/current", undefined, agent)).statusCode).toBe(403);
+  });
+
   it("sem histórico pedido, não lê mensagens", async () => {
     const fake = fakeDigisac();
     const { job } = await run(fake);

@@ -143,6 +143,14 @@ export class DigisacImportService {
     }
   }
 
+  /** A importação mais recente (para a tela retomar quando o administrador volta a ela). */
+  latest(): DigisacJob | null {
+    this.cleanup();
+    let last: Job | null = null;
+    for (const j of this.jobs.values()) if (!last || j.createdAt >= last.createdAt) last = j;
+    return last ? publicJob(last) : null;
+  }
+
   get(id: string): DigisacJob {
     const job = this.jobs.get(id);
     if (!job) throw notFound("Importação não encontrada. Comece de novo.");

@@ -151,7 +151,7 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - **Prévia antes de gravar:** contatos novos, existentes que ganham dados ou tags, sem mudança, duplicados do Digisac (juntados em um só) e sem telefone válido (grupos, por exemplo), mais as tags e respostas rápidas novas.
 - **Regras:** telefone padronizado (E.164); contato que já existe aqui só ganha o que está vazio (nome, nome do WhatsApp, e-mail) e as tags que faltam; nada que a equipe editou é sobrescrito. Tags com o mesmo nome e cor. Respostas rápidas com atalho gerado do título (ex.: "Dados Pix" → `/dados-pix`); texto igual a uma que já existe não é repetido.
 - **Sem opt-in:** os importados entram sem opt-in, como pediu o Fabricio (a equipe só conversa quando o cliente escreve).
-- Pode rodar de novo sem duplicar.
+- Pode rodar de novo sem duplicar. Se sair da tela no meio, ao voltar ela retoma a importação em andamento (a leitura segue no servidor; um novo deploy interrompe e é preciso começar de novo).
 
 ### Histórico de conversas do Digisac (só textos)
 - Opcional, na mesma tela: marque "Trazer também o histórico das conversas", escolha a conexão daqui que recebe as conversas e o período (3, 6, 12 ou 24 meses, ou tudo).

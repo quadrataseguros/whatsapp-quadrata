@@ -72,7 +72,7 @@ export function InboxPage() {
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="Buscar por nome ou número"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
           />
           <select
             value={department}
@@ -93,7 +93,7 @@ export function InboxPage() {
                 <button
                   key={f}
                   onClick={() => setFilter(f)}
-                  className={`rounded-full px-3 py-1 text-xs ${filter === f ? "bg-emerald-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
+                  className={`rounded-full px-3 py-1 text-xs ${filter === f ? "bg-brand-700 text-white" : "bg-slate-100 text-slate-700 hover:bg-slate-200"}`}
                 >
                   {CONVERSATION_FILTER_LABELS[f]}
                   {n != null && n > 0 ? ` (${n})` : ""}
@@ -114,20 +114,20 @@ export function InboxPage() {
             <Link
               key={c.id}
               to={`/conversas/${c.id}`}
-              className={`flex gap-3 border-b border-slate-100 px-4 py-3 hover:bg-slate-50 ${c.id === selectedId ? "bg-emerald-50" : ""}`}
+              className={`flex gap-3 border-b border-slate-100 px-4 py-3 hover:bg-slate-50 ${c.id === selectedId ? "bg-brand-50" : ""}`}
             >
               <Avatar name={c.contact.displayName} url={c.contact.avatarUrl} size={44} />
               <div className="min-w-0 flex-1">
               <div className="flex items-baseline justify-between gap-2">
                 <span className={`truncate ${c.unreadCount ? "font-semibold" : "font-medium"}`}>{c.contact.displayName}</span>
-                <span className={`shrink-0 text-xs ${c.unreadCount ? "text-emerald-700" : "text-slate-400"}`}>
+                <span className={`shrink-0 text-xs ${c.unreadCount ? "text-brand-700" : "text-slate-400"}`}>
                   {formatListTime(c.lastMessageAt)}
                 </span>
               </div>
               <div className="mt-0.5 flex items-center justify-between gap-2">
                 <span className="truncate text-sm text-slate-500">{c.lastMessagePreview}</span>
                 {c.unreadCount > 0 && (
-                  <span className="shrink-0 rounded-full bg-emerald-600 px-1.5 text-xs font-medium text-white">
+                  <span className="shrink-0 rounded-full bg-brand-600 px-1.5 text-xs font-medium text-white">
                     {c.unreadCount}
                   </span>
                 )}

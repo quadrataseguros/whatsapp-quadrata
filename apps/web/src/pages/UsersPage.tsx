@@ -101,13 +101,13 @@ export function UsersPage() {
                 <td className="px-4 py-3">{ROLE_LABELS[u.role]}</td>
                 <td className="px-4 py-3">
                   <span
-                    className={`rounded-full px-2 py-0.5 text-xs ${u.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-500"}`}
+                    className={`rounded-full px-2 py-0.5 text-xs ${u.active ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-500"}`}
                   >
                     {u.active ? "Ativo" : "Desativado"}
                   </span>
                 </td>
                 <td className="space-x-2 whitespace-nowrap px-4 py-3 text-right">
-                  <button className="text-emerald-700 hover:underline" onClick={() => setEditing(u)}>
+                  <button className="text-brand-700 hover:underline" onClick={() => setEditing(u)}>
                     Editar
                   </button>
                   {u.id !== me?.id && (

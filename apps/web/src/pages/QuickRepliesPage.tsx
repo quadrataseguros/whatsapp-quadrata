@@ -71,12 +71,12 @@ export function QuickRepliesPage() {
         {shown.map((q) => (
           <div key={q.id} className="flex items-start justify-between gap-4 rounded-lg bg-white p-4 shadow-sm">
             <div className="min-w-0">
-              <div className="font-mono text-sm font-semibold text-emerald-700">/{q.shortcut}</div>
+              <div className="font-mono text-sm font-semibold text-brand-700">/{q.shortcut}</div>
               <div className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{q.text}</div>
               {q.createdBy && <div className="mt-1 text-xs text-slate-400">Criada por {q.createdBy}</div>}
             </div>
             <div className="flex shrink-0 gap-3 text-sm">
-              <button className="text-emerald-700 hover:underline" onClick={() => setEditing(q)}>
+              <button className="text-brand-700 hover:underline" onClick={() => setEditing(q)}>
                 Editar
               </button>
               <button className="text-red-600 hover:underline" onClick={() => void remove(q)}>
@@ -140,7 +140,7 @@ function QuickReplyForm({
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Bom dia, {nome}! Aqui é {atendente} da Quadrata Seguros. Em que posso ajudar?"
-          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
         />
       </Field>
       <div className="flex gap-2">

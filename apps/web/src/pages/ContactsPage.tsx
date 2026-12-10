@@ -6,7 +6,7 @@ import { formatListTime } from "../lib/format";
 import { Avatar } from "../components/Avatar";
 import { ContactPanel, TagChip } from "../components/ContactPanel";
 
-const box = "rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none";
+const box = "rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none";
 
 export function ContactsPage() {
   const [params, setParams] = useSearchParams();
@@ -84,14 +84,14 @@ export function ContactsPage() {
           </select>
           <button
             onClick={() => setCreating((v) => !v)}
-            className="ml-auto rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+            className="ml-auto rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700"
           >
             Novo contato
           </button>
         </div>
 
         {creating && (
-          <form onSubmit={(e) => void create(e)} className="flex flex-wrap items-start gap-2 border-b border-slate-200 bg-emerald-50 p-4">
+          <form onSubmit={(e) => void create(e)} className="flex flex-wrap items-start gap-2 border-b border-slate-200 bg-brand-50 p-4">
             <input
               className={`${box} w-48`}
               autoFocus
@@ -106,7 +106,7 @@ export function ContactsPage() {
               value={form.email}
               onChange={(e) => setForm({ ...form, email: e.target.value })}
             />
-            <button className="rounded-md bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700">Salvar</button>
+            <button className="rounded-md bg-brand-600 px-4 py-2 text-sm font-medium text-white hover:bg-brand-700">Salvar</button>
             <button type="button" onClick={() => setCreating(false)} className="px-2 py-2 text-sm text-slate-500 hover:underline">
               Cancelar
             </button>
@@ -125,7 +125,7 @@ export function ContactsPage() {
                 <tr
                   key={c.id}
                   onClick={() => select(c.id)}
-                  className={`cursor-pointer border-b border-slate-100 hover:bg-slate-50 ${selected === c.id ? "bg-emerald-50" : ""}`}
+                  className={`cursor-pointer border-b border-slate-100 hover:bg-slate-50 ${selected === c.id ? "bg-brand-50" : ""}`}
                 >
                   <td className="w-14 py-2 pl-4">
                     <Avatar name={c.displayName} url={c.avatarUrl} size={36} />

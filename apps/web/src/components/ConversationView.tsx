@@ -269,7 +269,7 @@ export function ConversationView({ id, onChanged }: { id: string; onChanged: () 
           <button
             onClick={() => togglePanel()}
             className={`rounded-md border px-3 py-1.5 text-sm ${panelOpen ? "border-brand-600 bg-brand-50 text-brand-800" : "border-slate-300 bg-white hover:bg-slate-50"}`}
-            title="Dados, tags, opt-in e negócios do contato"
+            title="Dados, tags e negócios do contato"
           >
             Ficha do contato
           </button>

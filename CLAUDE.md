@@ -27,7 +27,7 @@ Regras permanentes para quem programa neste repositório (pessoas e o Claude Cod
 - Toda rota da API exige login, exceto `/api/auth/login` e `/health`.
 
 ## Testes
-- Testes para regras críticas: permissões por perfil, criptografia da sessão, deduplicação de mensagens e opt-in.
+- Testes para regras críticas: permissões por perfil, criptografia da sessão, deduplicação de mensagens.
 - `npm test` precisa passar antes de abrir pull request.
 
 ## Ao terminar cada etapa

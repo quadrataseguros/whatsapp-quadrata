@@ -225,6 +225,45 @@ describe("histórico: importação", () => {
     expect((await req("GET", "/digisac/import/current", undefined, agent)).statusCode).toBe(403);
   });
 
+  it("pede o período e a ordem também no formato where[...] / order[...]", async () => {
+    const fake = fakeDigisac();
+    await run(fake, { connectionId, months: 6 });
+    const url = new URL(fake.calls.find((c) => c.includes("/messages"))!);
+    expect(url.searchParams.get("where[timestamp][$gte]")).toBeTruthy();
+    expect(url.searchParams.get("order[0][0]")).toBe("timestamp");
+    expect(url.searchParams.get("order[0][1]")).toBe("DESC");
+  });
+
+  it("parar na leitura não grava nada e libera uma nova importação", async () => {
+    const fake = fakeDigisac();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    ctx.app.digisac.fetchImpl = async (url, init) => {
+      if (url.includes("/messages")) await gate;
+      return fake.fetchImpl(url, init);
+    };
+    const res = await req("POST", "/digisac/import", { baseUrl: "quadrataseguros.digisac.chat", token: TOKEN, messages: { connectionId, months: 6 } });
+    const id = res.json<{ job: DigisacJob }>().job.id;
+    await new Promise((r) => setTimeout(r, 50));
+    const stopped = (await req("POST", `/digisac/import/${id}/stop`)).json<{ job: DigisacJob }>().job;
+    expect(stopped).toMatchObject({ status: "error", error: "Importação parada. Nada foi gravado." });
+    release();
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await req("GET", `/digisac/import/${id}`)).json<{ job: DigisacJob }>().job.status).toBe("error");
+    expect(await ctx.prisma.message.count()).toBe(0);
+    expect(await ctx.prisma.contact.count()).toBe(0);
+    const again = await run(fakeDigisac(), { connectionId, months: 6 }); // não fica "em andamento"
+    expect(again.job.status).toBe("ready");
+  });
+
+  it("parar na prévia descarta a prévia", async () => {
+    const { id } = await run(fakeDigisac(), { connectionId, months: 6 });
+    await req("POST", `/digisac/import/${id}/stop`);
+    expect((await req("POST", `/digisac/import/${id}/apply`)).statusCode).toBe(400);
+    expect(await ctx.prisma.message.count()).toBe(0);
+    expect((await req("POST", `/digisac/import/${id}/stop`, undefined, agent)).statusCode).toBe(403);
+  });
+
   it("sem histórico pedido, não lê mensagens", async () => {
     const fake = fakeDigisac();
     const { job } = await run(fake);

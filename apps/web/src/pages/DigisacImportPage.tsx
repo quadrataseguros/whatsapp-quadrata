@@ -67,6 +67,15 @@ export function DigisacImportPage() {
     }
   }
 
+  async function stop() {
+    if (!job) return;
+    try {
+      setJob((await api<{ job: DigisacJob }>(`/digisac/import/${job.id}/stop`, { method: "POST" })).job);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
   async function confirm() {
     if (!job) return;
     try {
@@ -150,6 +159,11 @@ export function DigisacImportPage() {
           <div className="flex items-center gap-2 text-sm">
             {running && <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />}
             <span className={job.status === "error" ? "text-red-700" : "text-slate-700"}>{job.error ?? job.progress}</span>
+            {running && (
+              <Button variant="secondary" className="ml-auto" onClick={() => void stop()}>
+                Parar importação
+              </Button>
+            )}
           </div>
 
           {p && job.status !== "done" && (
@@ -196,7 +210,7 @@ export function DigisacImportPage() {
               {job.status === "ready" && (
                 <div className="flex gap-2">
                   <Button onClick={() => void confirm()}>Confirmar importação</Button>
-                  <Button variant="secondary" onClick={() => setJob(null)}>
+                  <Button variant="secondary" onClick={() => void stop()}>
                     Cancelar
                   </Button>
                 </div>

@@ -174,7 +174,7 @@ Fica para depois: aviso de mensagem com o app fechado (notificação push).
 - Você informa o endereço da conta e um token pessoal (Digisac › Conta › API › Tokens de acesso pessoal). O token fica só na memória durante a leitura: não é salvo, não aparece no log e some da tela.
 - **Prévia antes de gravar:** contatos novos, existentes que ganham dados ou tags, sem mudança, duplicados do Digisac (juntados em um só) e sem telefone válido (grupos, por exemplo), mais as tags e respostas rápidas novas.
 - **Regras:** telefone padronizado (E.164); contato que já existe aqui só ganha o que está vazio (nome, nome do WhatsApp, e-mail) e as tags que faltam; nada que a equipe editou é sobrescrito. Tags com o mesmo nome e cor. Respostas rápidas com atalho gerado do título (ex.: "Dados Pix" → `/dados-pix`); texto igual a uma que já existe não é repetido.
-- Pode rodar de novo sem duplicar. Se sair da tela no meio, ao voltar ela retoma a importação em andamento (a leitura segue no servidor; um novo deploy interrompe e é preciso começar de novo).
+- Pode rodar de novo sem duplicar. Se sair da tela no meio, ao voltar ela retoma a importação em andamento (a leitura segue no servidor; um novo deploy interrompe e é preciso começar de novo). O botão **Parar importação** interrompe a qualquer momento: na leitura ou na prévia nada é gravado; na gravação, para entre um lote e outro e o que já entrou fica (rodar de novo continua sem duplicar).
 
 ### Histórico de conversas do Digisac (só textos)
 - Opcional, na mesma tela: marque "Trazer também o histórico das conversas", escolha a conexão daqui que recebe as conversas e o período (3, 6, 12 ou 24 meses, ou tudo).
@@ -183,6 +183,7 @@ Fica para depois: aviso de mensagem com o app fechado (notificação push).
 - Fotos, áudios, vídeos e documentos entram como aviso (ex.: "[📄 Documento — não importado]") com a legenda, sem o arquivo. Registros de abertura e fechamento de chamado do Digisac ficam de fora.
 - Conversa nova entra **arquivada** e sem não lidas; conversa que já existe só ganha as mensagens antigas, sem mudar status, dono ou não lidas. Nada é enviado pelo WhatsApp.
 - As mensagens importadas levam a etiqueta "Digisac" no balão, não aceitam reação nem citação (não existem no WhatsApp deste aparelho) e ficam **fora das estatísticas** (não pertencem a nenhum chamado).
+- O período vai para o Digisac no formato `where[timestamp][$gte]` e em ordem decrescente de data, e a leitura para ao passar do período.
 - Sem duplicar: cada mensagem guarda o id do Digisac. A leitura para em 300 mil mensagens por rodada; se a prévia avisar, importe e rode de novo com período menor.
 
 #### Como testar a importação

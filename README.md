@@ -47,7 +47,7 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - Contatos criados automaticamente com o nome e a foto de perfil do WhatsApp (foto atualizada no máximo uma vez por dia; sem foto, aparecem as iniciais). A equipe pode renomear.
 - Envio de texto, imagem, áudio, vídeo e documento (até 16 MB), com os tiques de enviada, entregue e lida. Se o número estiver desconectado, a mensagem aparece como "não enviada" com o motivo.
 - **Assumir**, **Transferir** e **Arquivar**; responder uma conversa sem dono faz ela ser sua. Cliente que escreve numa conversa arquivada reabre a conversa.
-- **Assinatura do atendente:** o cliente recebe o nome de quem respondeu em negrito na primeira linha e a mensagem embaixo na letra "moderna itálica" (letras especiais Unicode, também nas legendas). Links, e-mails e palavras com número (telefone, CEP, placa, PIX, valores) ficam na letra normal para continuarem clicáveis e copiáveis. No painel a mensagem aparece na letra normal. Para voltar à letra normal, basta trocar `signed()` em `apps/api/src/modules/inbox/service.ts`.
+- **Assinatura do atendente:** o cliente recebe o nome de quem respondeu em *negrito itálico* na primeira linha e a mensagem embaixo na letra normal (também nas legendas de arquivos). No painel, o nome do atendente aparece do mesmo jeito sobre a mensagem.
 - **Notas internas** (amarelas), só para a equipe.
 - **Respostas rápidas:** digite `/` no início do campo de mensagem para abrir a lista de frases prontas (↑ ↓ e Enter). `{nome}` vira o primeiro nome do cliente e `{atendente}` o nome de quem responde. Todos cadastram e editam em **Respostas rápidas**.
 - **Corretor ortográfico** em português no campo de mensagem (sublinhado vermelho; clique com o botão direito para ver as sugestões). Usa o dicionário do navegador: no Chrome, confira se "Português (Brasil)" está ativo em Configurações > Idiomas > Corretor ortográfico.
@@ -139,6 +139,10 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - Menu no topo, na horizontal, com ícones: Conversas, Funil, Contatos, Estatísticas, Respostas, Robô, Conexões e Atendentes. Em telas menores ficam só os ícones (o nome aparece ao passar o mouse).
 - "Minha conta" e "Sair" ficam no menu do usuário, à direita; o sino liga e desliga o som de nova mensagem.
 - Tons de azul da marca (azul `#2a8bff` e azul-marinho `#0c2749`), logomarca pequena no canto e como marca d'água bem discreta no fundo. O verde ficou só para "conectado", "online" e mensagens de sucesso.
+
+### Equipe inicial
+- Na subida do servidor, se a variável `TEAM_INITIAL_PASSWORD` estiver preenchida no Render, são criados como atendentes os que ainda não têm login: Pamela Leite, Quadrata Seguros, Dyovanna Mablym, Manuella, Alana Pinheiro e Lillyan (e-mail `nome@quadrataseguros.com`). A lista fica em `INITIAL_TEAM`, em `apps/api/src/modules/users/service.ts`.
+- Quem já existe não é alterado. Cada pessoa troca a senha em "Minha conta". Depois da primeira subida, a variável pode ser apagada.
 
 ## Estrutura
 

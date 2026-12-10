@@ -14,3 +14,22 @@
   --color-brand-900: #0c2749;
   --color-brand-950: #081a33;
 }
+
+/* Celular: campos com 16px para o iPhone não dar zoom ao tocar. */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+/* Toque longo na mensagem abre o menu, sem o menu do sistema por cima. */
+.no-callout {
+  -webkit-touch-callout: none;
+}
+
+html,
+body {
+  overscroll-behavior-y: none;
+}

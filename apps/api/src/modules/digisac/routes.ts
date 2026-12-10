@@ -11,7 +11,7 @@ export async function digisacRoutes(app: FastifyInstance) {
     const parsed = digisacConnectSchema.safeParse(req.body);
     if (!parsed.success) throw badRequest(parsed.error.issues[0]?.message ?? "Dados inválidos");
     reply.code(202);
-    return { job: svc.start(req.currentUser.id, parsed.data) };
+    return { job: await svc.start(req.currentUser.id, parsed.data) };
   });
 
   app.get<{ Params: { id: string } }>("/digisac/import/:id", async (req) => ({ job: svc.get(req.params.id) }));

@@ -23,6 +23,17 @@ export function normalizeDigisacUrl(input: string): string | null {
 }
 
 const PER_PAGE = 100;
+
+export interface ListOptions {
+  include?: string[];
+  where?: Record<string, unknown>;
+  order?: [string, "ASC" | "DESC"][];
+  maxPages?: number;
+  onPage?: (page: number, lastPage: number) => void;
+  stop?: (page: unknown[]) => boolean;
+  /** Recebe cada página; com isto, os itens não ficam acumulados na memória. */
+  onData?: (page: unknown[]) => void;
+}
 const MAX_PAGES = 500;
 
 /** Leitura da API do Digisac (só GET). O token nunca vai para o log. */
@@ -33,8 +44,9 @@ export class DigisacClient {
     private readonly fetchImpl: FetchLike,
   ) {}
 
-  private async get(path: string, page: number, include?: string[]) {
-    const query = JSON.stringify({ page, perPage: PER_PAGE, ...(include ? { include } : {}) });
+  private async get(path: string, page: number, opts: ListOptions) {
+    const extra = { ...(opts.include ? { include: opts.include } : {}), ...(opts.where ? { where: opts.where } : {}), ...(opts.order ? { order: opts.order } : {}) };
+    const query = JSON.stringify({ page, perPage: PER_PAGE, ...extra });
     const url = `${this.baseUrl}/api/v1/${path}?page=${page}&perPage=${PER_PAGE}&query=${encodeURIComponent(query)}`;
     const res = await this.fetchImpl(url, {
       headers: { Authorization: `Bearer ${this.token}`, Accept: "application/json" },
@@ -47,18 +59,29 @@ export class DigisacClient {
   }
 
   /** Lê todas as páginas de uma lista. */
-  async list(path: string, opts: { include?: string[]; onPage?: (page: number, lastPage: number) => void } = {}) {
+  async list(path: string, opts: ListOptions = {}) {
+    return (await this.listAll(path, opts)).items;
+  }
+
+  /**
+   * Lê as páginas até o fim, até o limite de páginas ou até `stop` pedir para parar
+   * (ex.: lista em ordem decrescente de data que já passou do período).
+   */
+  async listAll(path: string, opts: ListOptions = {}): Promise<{ items: unknown[]; truncated: boolean }> {
     const all: unknown[] = [];
-    for (let page = 1; page <= MAX_PAGES; page++) {
-      const body = await this.get(path, page, opts.include);
-      if (Array.isArray(body)) return body; // lista sem paginação
+    const maxPages = opts.maxPages ?? MAX_PAGES;
+    for (let page = 1; page <= maxPages; page++) {
+      const body = await this.get(path, page, opts);
+      if (Array.isArray(body)) return { items: body, truncated: false }; // lista sem paginação
       const b = body as { data?: unknown[]; lastPage?: number; last_page?: number };
       const data = Array.isArray(b.data) ? b.data : [];
-      all.push(...data);
+      if (opts.onData) opts.onData(data);
+      else all.push(...data);
       const lastPage = Number(b.lastPage ?? b.last_page ?? page);
       opts.onPage?.(page, lastPage);
-      if (data.length === 0 || page >= lastPage) break;
+      if (data.length === 0 || page >= lastPage) return { items: all, truncated: false };
+      if (opts.stop?.(data)) return { items: all, truncated: false };
     }
-    return all;
+    return { items: all, truncated: true };
   }
 }

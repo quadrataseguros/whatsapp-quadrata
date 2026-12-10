@@ -374,7 +374,7 @@ function TicketListModal({ title, url, metric, onClose }: { title: string; url: 
   }, [onClose]);
   const valueLabel = metric && ["firstWait", "firstWaitAfterBot", "wait", "handle"].includes(metric) ? "Tempo" : "Mensagens no período";
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-6" onClick={onClose}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-2 md:p-6" onClick={onClose}>
       <div className="flex max-h-full w-full max-w-5xl flex-col rounded-lg bg-white shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
           <h2 className="font-semibold">
@@ -470,7 +470,7 @@ function NowTab({ onAged }: { onAged: (n: number) => void }) {
         <Stat label="Atendentes online" value={online} hint={`de ${now.agents.length}`} />
       </div>
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white lg:col-span-2">
+        <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white lg:col-span-2">
           <div className="border-b border-slate-200 px-4 py-2 text-sm font-semibold text-slate-800">Atendentes</div>
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs text-slate-500">

@@ -5,6 +5,17 @@ import type { PrismaClient } from "../../lib/prisma.js";
 import { HttpError, badRequest, conflict, notFound } from "../../lib/errors.js";
 import { DigisacClient, normalizeDigisacUrl, type FetchLike } from "./client.js";
 import { applyPlan, buildPlan, readContact, readQuickReply, readTag, type ImportPlan } from "./importer.js";
+import { buildMessagesPlan, pastPeriod, readMessage, readUser, type RemoteMessage } from "./history.js";
+
+/** Até 300 mil mensagens por rodada; acima disso, peça um período menor. */
+const MESSAGE_MAX_PAGES = 3000;
+
+export function periodStart(months: number, now = new Date()): Date | null {
+  if (months <= 0) return null;
+  const d = new Date(now);
+  d.setMonth(d.getMonth() - months);
+  return d;
+}
 
 interface Job extends DigisacJob {
   userId: string;
@@ -35,11 +46,18 @@ export class DigisacImportService {
     return [...this.jobs.values()].some((j) => j.status === "fetching" || j.status === "applying");
   }
 
-  start(userId: string, input: { baseUrl: string; token: string }): DigisacJob {
+  async start(
+    userId: string,
+    input: { baseUrl: string; token: string; messages?: { connectionId: string; months: number } | null },
+  ): Promise<DigisacJob> {
     this.cleanup();
     const baseUrl = normalizeDigisacUrl(input.baseUrl);
     if (!baseUrl) throw badRequest("Use o endereço da conta do Digisac, por exemplo https://quadrataseguros.digisac.chat");
     if (this.busy()) throw conflict("Já existe uma importação em andamento. Aguarde terminar.");
+    if (input.messages) {
+      const conn = await this.prisma.connection.findUnique({ where: { id: input.messages.connectionId }, select: { id: true } });
+      if (!conn) throw badRequest("Conexão não encontrada");
+    }
     const job: Job = {
       id: randomUUID(),
       status: "fetching",
@@ -53,11 +71,11 @@ export class DigisacImportService {
     };
     this.jobs.set(job.id, job);
     const client = new DigisacClient(baseUrl, input.token, this.fetchImpl);
-    void this.fetchAll(job, client);
+    void this.fetchAll(job, client, input.messages ?? null);
     return publicJob(job);
   }
 
-  private async fetchAll(job: Job, client: DigisacClient) {
+  private async fetchAll(job: Job, client: DigisacClient, history: { connectionId: string; months: number } | null) {
     try {
       job.progress = "Lendo tags…";
       const tags = (await client.list("tags")).map(readTag).filter((t) => t !== null);
@@ -73,8 +91,48 @@ export class DigisacImportService {
       });
       const contacts = rawContacts.map((c) => readContact(c, tagsById));
       job.progress = "Comparando com os contatos daqui…";
-      job.plan = await buildPlan(this.prisma, { tags, contacts, quickReplies });
-      job.preview = job.plan.preview;
+      const plan = await buildPlan(this.prisma, { tags, contacts, quickReplies });
+
+      if (history) {
+        job.progress = "Lendo atendentes…";
+        // Sem permissão para ler os atendentes: as mensagens entram sem o nome de quem respondeu.
+        const users = await client
+          .list("users")
+          .then((rows) => rows.map(readUser).filter((u) => u !== null))
+          .catch(() => []);
+        const since = periodStart(history.months);
+        const messages: RemoteMessage[] = [];
+        const read = (filtered: boolean) =>
+          client.listAll("messages", {
+            where: filtered && since ? { timestamp: { $gte: since.toISOString() } } : undefined,
+            order: filtered ? [["timestamp", "DESC"]] : undefined,
+            maxPages: MESSAGE_MAX_PAGES,
+            onPage: (page, last) => {
+              job.progress = `Lendo mensagens: página ${page} de ${last} (${messages.length.toLocaleString("pt-BR")} no período)…`;
+            },
+            onData: (rows) => {
+              for (const r of rows) {
+                const m = readMessage(r);
+                if (m && (!since || m.at >= since)) messages.push(m);
+              }
+            },
+            stop: (rows) => pastPeriod(rows, since),
+          });
+        let truncated: boolean;
+        try {
+          ({ truncated } = await read(true));
+        } catch (err) {
+          // Filtro de data recusado pelo Digisac: lê sem filtro e filtra aqui.
+          if (messages.length > 0 || !(err instanceof HttpError) || err.message.includes("token") || err.message.includes("permissão")) throw err;
+          ({ truncated } = await read(false));
+        }
+        job.progress = "Comparando com as mensagens daqui…";
+        plan.messages = await buildMessagesPlan(this.prisma, { connectionId: history.connectionId, messages, contacts, users, truncated });
+        plan.preview.messages = plan.messages.preview;
+      }
+
+      job.plan = plan;
+      job.preview = plan.preview;
       job.status = "ready";
       job.progress = "Prévia pronta. Confira e confirme a importação.";
     } catch (err) {

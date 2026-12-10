@@ -156,6 +156,10 @@ export interface ChatMessage {
   isNote: boolean;
   /** Enviada pelo robô de triagem. */
   isBot: boolean;
+  /** Histórico trazido do Digisac: só leitura. */
+  imported: boolean;
+  /** Quem respondeu no Digisac, quando não há atendente correspondente aqui. */
+  importedAuthor: string | null;
   /** Apagada no WhatsApp (o conteúdo continua aqui, riscado). */
   deletedAt: string | null;
   editedAt: string | null;
@@ -313,10 +317,6 @@ export const contactUpdateSchema = z.object({
 
 export const contactTagsSchema = z.object({ tagIds: z.array(z.guid()).max(30) });
 
-export const optInSchema = z.object({
-  source: z.string().trim().min(2, { message: "Informe como o cliente autorizou" }).max(200),
-});
-
 export interface ContactSummary {
   id: string;
   displayName: string;
@@ -326,7 +326,6 @@ export interface ContactSummary {
   email: string | null;
   avatarUrl: string | null;
   tags: TagRef[];
-  optIn: boolean;
   lastMessageAt: string | null;
 }
 
@@ -344,8 +343,6 @@ export interface DealCard {
 
 export interface ContactDetail extends ContactSummary {
   notes: string | null;
-  optInAt: string | null;
-  optInSource: string | null;
   createdAt: string;
   conversations: { id: string; connectionName: string; status: "OPEN" | "ARCHIVED"; lastMessageAt: string; assignedTo: PersonRef | null }[];
   deals: DealCard[];
@@ -686,6 +683,13 @@ export function formatDuration(ms: number | null | undefined): string {
 export const digisacConnectSchema = z.object({
   baseUrl: z.string().trim().min(1, "Informe o endereço do Digisac"),
   token: z.string().trim().min(10, "Cole o token de acesso do Digisac"),
+  /** Histórico de conversas (só textos): conexão daqui que recebe as conversas e período em meses (0 = tudo). */
+  messages: z
+    .object({
+      connectionId: z.guid("Escolha a conexão que recebe as conversas"),
+      months: z.number().int().min(0).max(120),
+    })
+    .nullish(),
 });
 export type DigisacConnectInput = z.infer<typeof digisacConnectSchema>;
 
@@ -696,6 +700,32 @@ export interface DigisacPreview {
   /** Alguns contatos novos, para conferir antes de importar. */
   samples: { name: string; phone: string; tags: string[] }[];
   invalidSamples: { name: string; number: string }[];
+  /** Só quando o histórico de conversas foi pedido. */
+  messages: DigisacMessagesPreview | null;
+}
+
+export interface DigisacMessagesPreview {
+  /** Mensagens lidas do Digisac no período. */
+  remote: number;
+  /** Mensagens que serão gravadas agora. */
+  new: number;
+  /** Já importadas numa rodada anterior. */
+  existing: number;
+  /** Notas internas (entram como nota, só a equipe vê). */
+  notes: number;
+  /** Fotos, áudios e arquivos: entram como aviso, sem o arquivo. */
+  media: number;
+  /** De contatos sem telefone válido ou grupos (ficam de fora). */
+  withoutContact: number;
+  conversations: number;
+  /** Atendentes do Digisac reconhecidos aqui pelo nome ou e-mail. */
+  authorsMatched: string[];
+  authorsUnmatched: string[];
+  /** A leitura parou no limite de páginas: rode de novo com um período menor. */
+  truncated: boolean;
+  oldest: string | null;
+  newest: string | null;
+  samples: { contact: string; at: string; direction: "IN" | "OUT"; author: string | null; text: string }[];
 }
 
 export interface DigisacImportResult {
@@ -704,6 +734,8 @@ export interface DigisacImportResult {
   tagsCreated: number;
   contactTagsAdded: number;
   quickRepliesCreated: number;
+  messagesCreated: number;
+  conversationsCreated: number;
 }
 
 export interface DigisacJob {

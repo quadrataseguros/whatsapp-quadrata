@@ -2,6 +2,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DigisacJob } from "@wq/shared";
 import { normalizeDigisacUrl, type FetchLike } from "../src/modules/digisac/client.js";
 import { phoneFromDigisac, shortcutFrom } from "../src/modules/digisac/importer.js";
+import { pastPeriod, readMessage, stripSignature } from "../src/modules/digisac/history.js";
+import { periodStart } from "../src/modules/digisac/service.js";
 import { createUser, login, resetDb, setupApp, type Ctx } from "./helpers.js";
 
 let ctx: Ctx;
@@ -10,7 +12,22 @@ let agent: string;
 const TOKEN = "token-secreto-do-digisac-123";
 
 /** Digisac de mentira: 3 páginas de contatos, tags e respostas rápidas. */
-function fakeDigisac(opts: { status?: number } = {}) {
+const daysAgo = (d: number) => new Date(Date.now() - d * 86400_000).toISOString();
+
+/** Histórico em ordem decrescente de data, como pedido ao Digisac. */
+const MESSAGES = [
+  { id: "m6", contactId: "c1", type: "chat", text: "Obrigado!", isFromMe: false, timestamp: daysAgo(1) },
+  { id: "m5", contactId: "c1", type: "comment", text: "Cliente pediu desconto", isFromMe: true, userId: "u1", timestamp: daysAgo(1.5) },
+  { id: "m4", contactId: "c1", type: "chat", text: "Segue a cotação", isFromMe: true, userId: "u1", timestamp: daysAgo(2), files: [{ mimetype: "application/pdf" }] },
+  { id: "m3", contactId: "c1", type: "ticket", text: null, isFromMe: true, timestamp: daysAgo(2.5) },
+  { id: "m2", contactId: "c2", type: "chat", text: "Oi, quero renovar", isFromMe: false, timestamp: daysAgo(3) },
+  { id: "m2b", contactId: "c2", type: "chat", text: "Olá! Escolha uma opção", isFromMe: true, isFromBot: true, timestamp: daysAgo(3) },
+  { id: "m1", contactId: "c4", type: "chat", text: "mensagem do grupo", isFromMe: false, timestamp: daysAgo(4) },
+  { id: "m0", contactId: "c2", type: "chat", text: "Bom dia", isFromMe: true, userId: "u2", timestamp: daysAgo(5) },
+  { id: "old", contactId: "c1", type: "chat", text: "Muito antiga", isFromMe: false, timestamp: daysAgo(400) },
+];
+
+function fakeDigisac(opts: { status?: number; rejectFilter?: boolean } = {}) {
   const calls: string[] = [];
   const contacts = [
     { id: "c1", name: "Carlos WhatsApp", internalName: "Carlos Silva", data: { number: "5511999990001" }, tags: [{ id: "t1", label: "Lead - Auto" }] },
@@ -30,7 +47,12 @@ function fakeDigisac(opts: { status?: number } = {}) {
     if (u.pathname.endsWith("/tags")) body = { data: [{ id: "t1", label: "Lead - Auto", color: "#FF0000" }, { id: "t2", label: "Renovação", color: "#00ff00" }], lastPage: 1 };
     else if (u.pathname.endsWith("/quick-replies"))
       body = { data: [{ title: "Dados Pix", text: "Nossa chave PIX é o CNPJ." }, { title: "Bom dia", text: "Bom dia, {nome}! Aqui é {atendente} da Quadrata Seguros. Em que posso ajudar?" }], lastPage: 1 };
-    else body = { data: pages[page - 1] ?? [], lastPage: 3, currentPage: page };
+    else if (u.pathname.endsWith("/users"))
+      body = { data: [{ id: "u1", name: "Pamela Leite", email: "pamela@quadrataseguros.com" }, { id: "u2", name: "Antiga Atendente" }], lastPage: 1 };
+    else if (u.pathname.endsWith("/messages")) {
+      if (opts.rejectFilter && JSON.parse(u.searchParams.get("query")!).where) return { ok: false, status: 500, json: async () => ({}) };
+      body = { data: MESSAGES.slice((page - 1) * 4, page * 4), lastPage: 3 };
+    } else body = { data: pages[page - 1] ?? [], lastPage: 3, currentPage: page };
     return { ok: true, status: 200, json: async () => body };
   };
   return { fetchImpl, calls };
@@ -54,9 +76,9 @@ beforeEach(async () => {
 const req = (method: "GET" | "POST", url: string, payload?: object, cookie = admin) =>
   ctx.app.inject({ method, url: `/api${url}`, headers: { cookie }, payload });
 
-async function run(fake = fakeDigisac()) {
+async function run(fake = fakeDigisac(), messages: { connectionId: string; months: number } | null = null) {
   ctx.app.digisac.fetchImpl = fake.fetchImpl;
-  const res = await req("POST", "/digisac/import", { baseUrl: "quadrataseguros.digisac.chat", token: TOKEN });
+  const res = await req("POST", "/digisac/import", { baseUrl: "quadrataseguros.digisac.chat", token: TOKEN, messages });
   expect(res.statusCode).toBe(202);
   const id = res.json<{ job: DigisacJob }>().job.id;
   await ctx.app.digisac.settle(id);
@@ -92,6 +114,117 @@ describe("regras", () => {
   });
 });
 
+describe("histórico: leitura", () => {
+  it("lê texto, nota e arquivo; ignora registro de chamado e apagadas", () => {
+    expect(readMessage(MESSAGES[0])).toMatchObject({ id: "m6", fromMe: false, isNote: false, text: "Obrigado!" });
+    expect(readMessage(MESSAGES[1])).toMatchObject({ isNote: true, fromMe: true });
+    expect(readMessage(MESSAGES[2])!.text).toBe("[📄 Documento — não importado]\nSegue a cotação");
+    expect(readMessage({ id: "x", contactId: "c1", type: "audio", timestamp: daysAgo(1) })!.text).toBe("[🎤 Áudio — não importado]");
+    expect(readMessage(MESSAGES[3])).toBeNull();
+    expect(readMessage({ ...MESSAGES[0], deletedAt: daysAgo(0) })).toBeNull();
+    expect(readMessage({ id: "y", contactId: "c1", type: "chat", text: "", timestamp: daysAgo(1) })).toBeNull();
+    expect(readMessage({ ...MESSAGES[0], timestamp: 1765000000 })!.at.toISOString()).toBe("2025-12-06T05:46:40.000Z");
+  });
+
+  it("tira a assinatura do Digisac da primeira linha", () => {
+    expect(stripSignature("*Pamela Leite*:\nBom dia!", "Pamela Leite")).toBe("Bom dia!");
+    expect(stripSignature("*_Pamela Leite_*\nBom dia!", "Pamela Leite")).toBe("Bom dia!");
+    expect(stripSignature("Pamela Leite:\nBom dia!", "Pamela Leite")).toBe("Bom dia!");
+    expect(stripSignature("Bom dia!\nPamela Leite", "Pamela Leite")).toBe("Bom dia!\nPamela Leite");
+    expect(stripSignature("*Pamela Leite*:\n", "Pamela Leite")).toBe("*Pamela Leite*:\n");
+    expect(stripSignature("*A.B (x)*:\nOi", "A.B (x)")).toBe("Oi");
+  });
+
+  it("para de ler só quando a página está em ordem decrescente e já passou do período", () => {
+    const since = periodStart(6)!;
+    expect(pastPeriod([{ timestamp: daysAgo(400) }, { timestamp: daysAgo(401) }], since)).toBe(true);
+    expect(pastPeriod([{ timestamp: daysAgo(401) }, { timestamp: daysAgo(400) }], since)).toBe(false); // ordem crescente: segue
+    expect(pastPeriod([{ timestamp: daysAgo(1) }, { timestamp: daysAgo(400) }], since)).toBe(false);
+    expect(pastPeriod([{ timestamp: daysAgo(400) }], null)).toBe(false);
+  });
+});
+
+describe("histórico: importação", () => {
+  let connectionId: string;
+  beforeEach(async () => {
+    connectionId = (await ctx.prisma.connection.create({ data: { name: "Digital", status: "CONNECTED" } })).id;
+    await createUser(ctx.prisma, { email: "pamela@quadrataseguros.com", name: "Pamela Leite" });
+  });
+
+  it("grava as conversas arquivadas, com autor, sem chamado e sem duplicar", async () => {
+    const { id, job } = await run(fakeDigisac(), { connectionId, months: 6 });
+    expect(job.status).toBe("ready");
+    const m = job.preview!.messages!;
+    expect(m).toMatchObject({ new: 6, existing: 0, notes: 1, media: 1, withoutContact: 1, conversations: 2, truncated: false });
+    expect(m.authorsMatched).toEqual(["Pamela Leite"]);
+    expect(m.authorsUnmatched).toEqual(["Antiga Atendente"]);
+    expect(m.samples[0]).toMatchObject({ contact: "Carlos Silva", direction: "IN", text: "Obrigado!" });
+    expect(await ctx.prisma.message.count()).toBe(0); // prévia não grava
+
+    const done = await apply(id);
+    expect(done.result).toMatchObject({ messagesCreated: 6, conversationsCreated: 2 });
+
+    const carlos = await ctx.prisma.contact.findUniqueOrThrow({ where: { waId: "5511999990001" } });
+    const conv = await ctx.prisma.conversation.findUniqueOrThrow({
+      where: { connectionId_contactId: { connectionId, contactId: carlos.id } },
+      include: { messages: { orderBy: { createdAt: "asc" }, include: { author: true } } },
+    });
+    expect(conv).toMatchObject({ status: "ARCHIVED", unreadCount: 0, chatJid: "5511999990001@s.whatsapp.net", lastMessagePreview: "Obrigado!" });
+    expect(conv.lastIncomingAt?.toISOString()).toBe(MESSAGES[0]!.timestamp);
+    expect(conv.messages.map((x) => [x.direction, x.isNote, x.author?.name ?? x.importedAuthor, x.ticketId])).toEqual([
+      ["OUT", false, "Pamela Leite", null],
+      ["OUT", true, "Pamela Leite", null],
+      ["IN", false, null, null],
+    ]);
+    expect(conv.messages.every((x) => x.importedFrom === "digisac")).toBe(true);
+    expect(await ctx.prisma.ticket.count()).toBe(0); // fora das estatísticas
+    const bot = await ctx.prisma.message.findUniqueOrThrow({ where: { externalId: "digisac:m2b" } });
+    expect(bot).toMatchObject({ isBot: true, direction: "OUT" });
+    expect((await ctx.prisma.message.findUniqueOrThrow({ where: { externalId: "digisac:m0" } })).importedAuthor).toBe("Antiga Atendente");
+
+    // Na tela: histórico importado não aceita reação nem citação.
+    const list = await req("GET", `/conversations/${conv.id}/messages`);
+    const msgs = list.json<{ messages: { id: string; imported: boolean; canReact: boolean }[] }>().messages;
+    expect(msgs.every((x) => x.imported && !x.canReact)).toBe(true);
+    expect((await req("POST", `/messages/${msgs.at(-1)!.id}/react`, { emoji: "👍" })).statusCode).toBe(400);
+
+    // Segunda rodada: nada novo.
+    const again = await run(fakeDigisac(), { connectionId, months: 6 });
+    expect(again.job.preview!.messages).toMatchObject({ new: 0, existing: 6 });
+    await apply(again.id);
+    expect(await ctx.prisma.message.count()).toBe(6);
+  });
+
+  it("conversa que já existe ganha o histórico sem mudar de status nem de não lidas", async () => {
+    const contact = await ctx.prisma.contact.create({ data: { waId: "5511999990002", phone: "5511999990002" } });
+    const now = new Date();
+    const conv = await ctx.prisma.conversation.create({
+      data: { connectionId, contactId: contact.id, chatJid: "5511999990002@s.whatsapp.net", unreadCount: 2, lastMessageAt: now, lastIncomingAt: now, lastMessagePreview: "Atual" },
+    });
+    const { id } = await run(fakeDigisac(), { connectionId, months: 6 });
+    await apply(id);
+    const after = await ctx.prisma.conversation.findUniqueOrThrow({ where: { id: conv.id } });
+    expect(after).toMatchObject({ status: "OPEN", unreadCount: 2, lastMessagePreview: "Atual" });
+    expect(after.lastIncomingAt?.getTime()).toBe(now.getTime());
+    expect(await ctx.prisma.message.count({ where: { conversationId: conv.id } })).toBe(3);
+  });
+
+  it("período 'tudo' traz as antigas; filtro recusado pelo Digisac é refeito sem filtro", async () => {
+    const all = await run(fakeDigisac(), { connectionId, months: 0 });
+    expect(all.job.preview!.messages!.new).toBe(7);
+    const fallback = await run(fakeDigisac({ rejectFilter: true }), { connectionId, months: 6 });
+    expect(fallback.job.status).toBe("ready");
+    expect(fallback.job.preview!.messages!.new).toBe(6);
+  });
+
+  it("sem histórico pedido, não lê mensagens", async () => {
+    const fake = fakeDigisac();
+    const { job } = await run(fake);
+    expect(job.preview!.messages).toBeNull();
+    expect(fake.calls.some((c) => c.includes("/messages"))).toBe(false);
+  });
+});
+
 describe("importação", () => {
   it("prévia não grava nada; depois importa contatos, tags e respostas sem sobrescrever o que a equipe editou", async () => {
     await ctx.prisma.contact.create({ data: { waId: "5511988887777", phone: "5511988887777", name: "Nome da equipe" } });
@@ -109,7 +242,7 @@ describe("importação", () => {
     expect(done.result).toMatchObject({ contactsCreated: 2, contactsUpdated: 1, tagsCreated: 2, quickRepliesCreated: 1 });
 
     const carlos = await ctx.prisma.contact.findUniqueOrThrow({ where: { waId: "5511999990001" }, include: { tags: { include: { tag: true } } } });
-    expect(carlos).toMatchObject({ name: "Carlos Silva", pushName: "Carlos WhatsApp", optIn: false });
+    expect(carlos).toMatchObject({ name: "Carlos Silva", pushName: "Carlos WhatsApp" });
     expect(carlos.tags.map((t) => t.tag.name)).toEqual(["Lead - Auto"]);
     const bia = await ctx.prisma.contact.findUniqueOrThrow({ where: { waId: "5511999990002" }, include: { tags: { include: { tag: true } } } });
     expect(bia.tags.map((t) => t.tag.name).sort()).toEqual(["Lead - Auto", "Renovação"]);

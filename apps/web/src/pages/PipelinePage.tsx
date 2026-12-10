@@ -110,6 +110,19 @@ export function PipelinePage() {
     await load();
   }
 
+  /** Celular: "Mover para…" no cartão, no lugar de arrastar. Vai para o fim da etapa escolhida. */
+  async function moveTo(id: string, stageId: string) {
+    if (!board) return;
+    const index = board.deals.filter((d) => d.stageId === stageId && d.id !== id).length;
+    setBoard({ ...board, deals: [...board.deals.filter((d) => d.id !== id), { ...board.deals.find((d) => d.id === id)!, stageId }] });
+    try {
+      await api(`/deals/${id}/move`, { method: "POST", body: { stageId, index } });
+    } catch (err) {
+      setError((err as Error).message);
+    }
+    await load();
+  }
+
   function onDragEnd() {
     dragging.current = null;
     setDrop(null);
@@ -140,19 +153,19 @@ export function PipelinePage() {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-4">
-        <h1 className="mr-4 text-xl font-semibold">Funil de vendas</h1>
-        <select value={owner} onChange={(e) => setOwner(e.target.value)} className="rounded-md border border-slate-300 px-3 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-3 md:p-4">
+        <h1 className="mr-4 hidden text-xl font-semibold md:block">Funil de vendas</h1>
+        <select value={owner} onChange={(e) => setOwner(e.target.value)} className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm md:flex-none">
           <option value="">Todos os negócios</option>
           <option value="me">Meus negócios</option>
         </select>
         <input
-          className="w-60 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none md:w-60"
           placeholder="Buscar negócio ou cliente"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <div className="ml-auto flex gap-2">
+        <div className="flex w-full gap-2 md:ml-auto md:w-auto [&>button]:flex-1 md:[&>button]:flex-none">
           {isAdmin && (
             <button
               onClick={() => setEditStages((v) => !v)}
@@ -171,7 +184,7 @@ export function PipelinePage() {
       </div>
       {error && <div className="bg-red-50 px-4 py-2 text-sm text-red-700">{error}</div>}
 
-      <div className="flex flex-1 gap-3 overflow-x-auto bg-slate-100 p-4">
+      <div className="flex flex-1 snap-x snap-mandatory gap-3 overflow-x-auto bg-slate-100 p-3 md:snap-none md:p-4">
         {board.stages.map((stage, i) => {
           const deals = board.deals.filter((d) => d.stageId === stage.id);
           const total = deals.reduce((sum, d) => sum + (d.valueCents ?? 0), 0);
@@ -180,7 +193,7 @@ export function PipelinePage() {
               key={stage.id}
               onDragOver={(e) => onDragOverColumn(e, stage.id, deals.length)}
               onDrop={(e) => void onDrop(e)}
-              className={`flex w-72 shrink-0 flex-col rounded-lg bg-slate-200/70 ${drop?.stageId === stage.id ? "ring-2 ring-brand-400" : ""}`}
+              className={`flex w-[85vw] max-w-72 shrink-0 snap-center flex-col rounded-lg bg-slate-200/70 md:w-72 ${drop?.stageId === stage.id ? "ring-2 ring-brand-400" : ""}`}
             >
               <div className="px-3 pb-2 pt-3">
                 {editStages ? (
@@ -225,11 +238,30 @@ export function PipelinePage() {
                         <span>{d.owner?.name ?? "Sem responsável"}</span>
                         <span className="font-medium text-slate-700">{formatMoney(d.valueCents)}</span>
                       </div>
+                      <select
+                        value=""
+                        onClick={(e) => e.stopPropagation()}
+                        onChange={(e) => e.target.value && void moveTo(d.id, e.target.value)}
+                        className="mt-2 w-full rounded-md border border-slate-300 bg-slate-50 px-2 py-1.5 text-slate-700 md:hidden"
+                        aria-label="Mover para outra etapa"
+                      >
+                        <option value="">Mover para…</option>
+                        {board.stages
+                          .filter((st) => st.id !== stage.id)
+                          .map((st) => (
+                            <option key={st.id} value={st.id}>
+                              {st.name}
+                            </option>
+                          ))}
+                      </select>
                     </div>
                   </div>
                 ))}
                 {drop?.stageId === stage.id && drop.index >= deals.length && <DropLine />}
-                {deals.length === 0 && !drop && <div className="py-6 text-center text-xs text-slate-400">Arraste negócios para cá</div>}
+                {deals.length === 0 && !drop && <div className="py-6 text-center text-xs text-slate-400">
+                    <span className="hidden md:inline">Arraste negócios para cá</span>
+                    <span className="md:hidden">Nenhum negócio nesta etapa</span>
+                  </div>}
               </div>
             </div>
           );
@@ -322,7 +354,7 @@ function NewStage({ onCreate }: { onCreate: (name: string) => Promise<void> }) {
 
 function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-20 flex items-start justify-center bg-black/30 p-8" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/30 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:p-8" onMouseDown={onClose}>
       <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-lg bg-white shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
           <h2 className="font-semibold">{title}</h2>

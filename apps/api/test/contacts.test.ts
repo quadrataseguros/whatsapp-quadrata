@@ -39,7 +39,7 @@ const req = (method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", url: string, p
 async function createContact(body: object = { phone: "(11) 98888-7777", name: "Maria Lima" }) {
   const res = await req("POST", "/contacts", body);
   expect(res.statusCode).toBe(201);
-  return res.json().contact as { id: string; phone: string; optIn: boolean };
+  return res.json().contact as { id: string; phone: string };
 }
 
 describe("cadastro de contatos", () => {
@@ -88,17 +88,9 @@ describe("tags", () => {
   });
 });
 
-describe("opt-in", () => {
-  it("não deixa iniciar conversa com quem nunca escreveu sem opt-in", async () => {
+describe("iniciar conversa", () => {
+  it("atendente pode mandar a primeira mensagem para quem nunca escreveu", async () => {
     const c = await createContact();
-    const blocked = await req("POST", `/contacts/${c.id}/conversations`, { connectionId });
-    expect(blocked.statusCode).toBe(400);
-    expect(blocked.json().error).toMatch(/opt-in/);
-
-    const opt = await req("POST", `/contacts/${c.id}/opt-in`, { source: "Pediu contato pelo site" });
-    expect(opt.json().contact).toMatchObject({ optIn: true, optInSource: "Pediu contato pelo site" });
-    expect(opt.json().contact.optInAt).toBeTruthy();
-
     const started = await req("POST", `/contacts/${c.id}/conversations`, { connectionId });
     expect(started.statusCode).toBe(201);
     const conversationId = started.json().conversationId;
@@ -111,19 +103,7 @@ describe("opt-in", () => {
     expect(conv.assignedToId).toBe(ana.id);
   });
 
-  it("retirar o opt-in bloqueia o primeiro envio de conversa já criada", async () => {
-    const c = await createContact();
-    await req("POST", `/contacts/${c.id}/opt-in`, { source: "Ligação" });
-    const { conversationId } = (await req("POST", `/contacts/${c.id}/conversations`, { connectionId })).json();
-    await req("DELETE", `/contacts/${c.id}/opt-in`);
-    const res = await req("POST", `/conversations/${conversationId}/messages`, { text: "Olá" });
-    expect(res.statusCode).toBe(400);
-    expect(phone.sent).toHaveLength(0);
-    const events = await ctx.prisma.event.findMany({ where: { entity: "contact", entityId: c.id } });
-    expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(["OPT_IN", "OPT_OUT"]));
-  });
-
-  it("quem já escreveu pode receber resposta mesmo sem opt-in", async () => {
+  it("quem já escreveu pode receber resposta", async () => {
     await ctx.app.inbox.recordIncoming(connectionId, {
       externalId: "IN-1",
       chatJid: "5511977776666@s.whatsapp.net",
@@ -138,9 +118,11 @@ describe("opt-in", () => {
     expect((await req("POST", `/conversations/${conv.id}/messages`, { text: "Oi João" })).statusCode).toBe(201);
   });
 
-  it("opt-in exige a origem do consentimento", async () => {
+  it("a ficha do contato não tem mais opt-in", async () => {
     const c = await createContact();
-    expect((await req("POST", `/contacts/${c.id}/opt-in`, { source: "" })).statusCode).toBe(400);
+    const detail = (await req("GET", `/contacts/${c.id}`)).json().contact;
+    expect(detail).not.toHaveProperty("optIn");
+    expect((await req("POST", `/contacts/${c.id}/opt-in`, { source: "Site" })).statusCode).toBe(404);
   });
 });
 

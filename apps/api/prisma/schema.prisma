@@ -105,10 +105,6 @@ model Contact {
   avatar          Media?    @relation("avatar", fields: [avatarMediaId], references: [id], onDelete: SetNull)
   email           String?
   notes           String?
-  /// LGPD: consentimento para receber mensagens.
-  optIn           Boolean   @default(false) @map("opt_in")
-  optInAt         DateTime? @map("opt_in_at")
-  optInSource     String?   @map("opt_in_source")
   tags            ContactTag[]
   deals           Deal[]
   createdAt DateTime @default(now()) @map("created_at")
@@ -208,6 +204,10 @@ model Message {
   readAt         DateTime?        @map("read_at")
   /// Chamado (protocolo) a que a mensagem pertence.
   ticketId       String?          @map("ticket_id")
+  /// Histórico trazido de outro sistema (ex.: "digisac"): só leitura, fora das estatísticas.
+  importedFrom   String?          @map("imported_from")
+  /// Nome de quem respondeu no sistema de origem, quando não há atendente correspondente aqui.
+  importedAuthor String?          @map("imported_author")
   createdAt      DateTime         @default(now()) @map("created_at")
 
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)

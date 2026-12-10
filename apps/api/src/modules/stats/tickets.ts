@@ -102,7 +102,7 @@ export class TicketService {
     for (const conv of conversations) {
       const [messages, events] = await Promise.all([
         this.prisma.message.findMany({
-          where: { conversationId: conv.id, isNote: false },
+          where: { conversationId: conv.id, isNote: false, importedFrom: null },
           select: { id: true, createdAt: true, direction: true, isBot: true, text: true, authorId: true },
           orderBy: { createdAt: "asc" },
         }),

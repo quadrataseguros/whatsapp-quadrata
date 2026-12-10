@@ -294,7 +294,7 @@ function HoursTab() {
   return (
     <div className="space-y-6">
       <section className="rounded-lg bg-white p-4 shadow-sm">
-        <div className="mb-3 flex items-center justify-between">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Expediente (horário de Brasília)</h2>
           {openNow !== null && (
             <span className={`rounded-full px-3 py-1 text-xs font-medium ${openNow ? "bg-brand-100 text-brand-800" : "bg-slate-200 text-slate-700"}`}>
@@ -304,8 +304,8 @@ function HoursTab() {
         </div>
         <div className="space-y-2">
           {hours.days.map((d, i) => (
-            <div key={i} className="flex items-center gap-3 text-sm">
-              <label className="flex w-32 items-center gap-2">
+            <div key={i} className="flex items-center gap-2 text-sm md:gap-3">
+              <label className="flex w-24 shrink-0 items-center gap-2 md:w-32">
                 <input
                   type="checkbox"
                   checked={!!d.open}
@@ -321,7 +321,7 @@ function HoursTab() {
                 <>
                   <input
                     type="time"
-                    className="rounded-md border border-slate-300 px-2 py-1"
+                    className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 md:flex-none"
                     value={d.open}
                     onChange={(e) => {
                       const days = [...hours.days];
@@ -332,7 +332,7 @@ function HoursTab() {
                   às
                   <input
                     type="time"
-                    className="rounded-md border border-slate-300 px-2 py-1"
+                    className="min-w-0 flex-1 rounded-md border border-slate-300 px-2 py-1 md:flex-none"
                     value={d.close ?? ""}
                     onChange={(e) => {
                       const days = [...hours.days];

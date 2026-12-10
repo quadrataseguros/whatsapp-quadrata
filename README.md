@@ -141,6 +141,30 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - "Minha conta" e "Sair" ficam no menu do usuário, à direita; o sino liga e desliga o som de nova mensagem.
 - Tons de azul da marca (azul `#2a8bff` e azul-marinho `#0c2749`), logomarca pequena no canto e como marca d'água bem discreta no fundo. O verde ficou só para "conectado", "online" e mensagens de sucesso.
 
+### Versão para celular
+
+O mesmo painel se adapta a telas pequenas (abaixo de 768 px). No computador nada muda.
+
+- **Menu** na barra de baixo: Conversas, Funil, Contatos e Respostas. Para o administrador, **Mais** abre Estatísticas, Robô, Conexões e Atendentes. Minha conta e Sair ficam no avatar, no topo.
+- **Conversas**: a lista ocupa a tela; ao tocar, a conversa abre em tela cheia com a seta de voltar. O ícone de ficha abre os dados do contato por cima da conversa, e o **⋮** reúne atendente, departamento e arquivar/reabrir. **Assumir** fica sempre à vista.
+- **Mensagens**: segure o dedo meio segundo sobre a mensagem para abrir o menu (reagir, responder, copiar, encaminhar…). No celular o Enter quebra a linha; envie pelo botão.
+- **Funil**: as etapas deslizam para o lado e cada cartão tem **Mover para…** no lugar de arrastar.
+- **Contatos e telas de admin**: margens menores, tabelas com rolagem lateral e a ficha do contato em tela cheia.
+- **Instalável (PWA)**: o painel tem ícone e abre sem a barra do navegador.
+  - Android (Chrome): menu **⋮ > Instalar app** (ou **Adicionar à tela inicial**).
+  - iPhone (Safari): botão **Compartilhar > Adicionar à Tela de Início**.
+
+Fica para depois: aviso de mensagem com o app fechado (notificação push).
+
+#### Como testar a versão para celular
+1. No celular, abra o endereço do painel e entre.
+2. Toque numa conversa: ela abre em tela cheia. Volte pela seta.
+3. Segure o dedo numa mensagem: abre o menu. Reaja com 👍.
+4. No Funil, use **Mover para…** num cartão e confira a etapa nova.
+5. Instale pelo menu do navegador e abra pelo ícone da Quadrata.
+6. No computador, sem mudanças: arrastar no funil, menu no topo e ficha ao lado continuam como antes.
+7. Sem celular à mão: no Chrome do computador, F12 > ícone de celular (Ctrl+Shift+M) e escolha um iPhone.
+
 ### Equipe inicial
 - Na subida do servidor, se a variável `TEAM_INITIAL_PASSWORD` estiver preenchida no Render, são criados como atendentes os que ainda não têm login: Pamela Leite, Quadrata Seguros, Dyovanna Mablym, Manuella, Alana Pinheiro e Lillyan (e-mail `nome@quadrataseguros.com`). A lista fica em `INITIAL_TEAM`, em `apps/api/src/modules/users/service.ts`.
 - Quem já existe não é alterado. Cada pessoa troca a senha em "Minha conta". Depois da primeira subida, a variável pode ser apagada.

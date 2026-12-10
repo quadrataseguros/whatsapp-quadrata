@@ -21,6 +21,7 @@ export function MessageMenu({
   onReact,
   onAction,
   onClose,
+  sheet,
 }: {
   m: ChatMessage;
   align: "left" | "right";
@@ -29,6 +30,8 @@ export function MessageMenu({
   onReact: (emoji: string) => void;
   onAction: (a: MessageAction) => void;
   onClose: () => void;
+  /** Celular: abre como painel na parte de baixo da tela. */
+  sheet?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
@@ -56,11 +59,17 @@ export function MessageMenu({
     { id: "info", label: "Informações", icon: "ℹ️", show: true },
   ];
 
-  return (
+  const menu = (
     <div
       ref={ref}
-      className={`absolute z-30 ${up ? "bottom-6" : "top-6"} w-56 rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-xl ${align === "right" ? "right-0" : "left-0"}`}
+      onClick={(e) => e.stopPropagation()}
+      className={
+        sheet
+          ? "w-full rounded-t-2xl bg-white pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 text-base shadow-xl"
+          : `absolute z-30 ${up ? "bottom-6" : "top-6"} w-56 rounded-lg border border-slate-200 bg-white py-1 text-sm shadow-xl ${align === "right" ? "right-0" : "left-0"}`
+      }
     >
+      {sheet && <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-slate-300" />}
       {m.canReact && (
         <div className="border-b border-slate-100 px-2 pb-1">
           <div className="flex items-center justify-between">
@@ -68,7 +77,7 @@ export function MessageMenu({
               <button
                 key={e}
                 onClick={() => onReact(mine === e ? "" : e)}
-                className={`rounded-full p-1 text-xl hover:bg-slate-100 ${mine === e ? "bg-brand-100" : ""}`}
+                className={`rounded-full p-1 text-xl hover:bg-slate-100 ${sheet ? "text-2xl" : ""} ${mine === e ? "bg-brand-100" : ""}`}
                 title={mine === e ? "Remover reação" : "Reagir"}
               >
                 {e}
@@ -95,13 +104,19 @@ export function MessageMenu({
           <button
             key={i.id}
             onClick={() => onAction(i.id)}
-            className="flex w-full items-center gap-3 px-3 py-1.5 text-left hover:bg-slate-100"
+            className={`flex w-full items-center gap-3 text-left hover:bg-slate-100 active:bg-slate-100 ${sheet ? "px-5 py-3" : "px-3 py-1.5"}`}
           >
             <span className="w-5 text-center">{i.icon}</span>
             <span className="flex-1">{i.label}</span>
-            {i.hint && <span className="text-xs text-slate-400">{i.hint}</span>}
+            {i.hint && !sheet && <span className="text-xs text-slate-400">{i.hint}</span>}
           </button>
         ))}
+    </div>
+  );
+  if (!sheet) return menu;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end bg-black/40" onClick={(e) => e.stopPropagation()}>
+      {menu}
     </div>
   );
 }
@@ -113,7 +128,7 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/30 p-8" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/30 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:p-8" onMouseDown={onClose}>
       <div className="max-h-full w-full max-w-md overflow-y-auto rounded-lg bg-white shadow-xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
           <h2 className="font-semibold">{title}</h2>

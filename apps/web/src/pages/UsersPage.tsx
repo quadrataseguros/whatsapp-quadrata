@@ -73,7 +73,7 @@ export function UsersPage() {
         />
       )}
 
-      <div className="overflow-hidden rounded-lg bg-white shadow-sm">
+      <div className="overflow-x-auto rounded-lg bg-white shadow-sm">
         <table className="w-full text-left text-sm">
           <thead className="border-b border-slate-200 bg-slate-50 text-slate-600">
             <tr>

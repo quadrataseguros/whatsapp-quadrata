@@ -7,6 +7,7 @@ import {
   Bot,
   ChevronDown,
   KanbanSquare,
+  Menu,
   LogOut,
   MessageSquare,
   Smartphone,
@@ -47,19 +48,29 @@ export function Layout() {
   ];
 
   const active = (to: string) => (to === "/" ? pathname === "/" || pathname.startsWith("/conversas") : pathname.startsWith(to));
+  const visible = items.filter((i) => !i.admin || isAdmin);
+  // Celular: as quatro telas do dia a dia ficam na barra de baixo; o resto vai para "Mais".
+  const MOBILE_MAIN = ["/", "/funil", "/contatos", "/respostas-rapidas"];
+  const mobileMain = visible.filter((i) => MOBILE_MAIN.includes(i.to));
+  const mobileMore = visible.filter((i) => !MOBILE_MAIN.includes(i.to));
+  // Com uma conversa aberta no celular, ela ocupa a tela toda (como no WhatsApp).
+  const inConversation = pathname.startsWith("/conversas/");
+  const current = visible.find((i) => active(i.to));
 
   return (
-    <div className="flex h-screen flex-col">
-      <header className="z-30 flex h-14 shrink-0 items-center gap-2 bg-gradient-to-r from-brand-950 via-brand-900 to-brand-800 px-3 text-white shadow-md">
+    <div className="flex h-dvh flex-col">
+      <header
+        className={`z-30 shrink-0 bg-gradient-to-r from-brand-950 via-brand-900 to-brand-800 pt-[env(safe-area-inset-top)] text-white shadow-md ${inConversation ? "hidden md:block" : ""}`}
+      >
+       <div className="flex h-14 items-center gap-2 px-3">
         <NavLink to="/" className="mr-2 flex shrink-0 items-center gap-2" title="Quadrata Atendimento">
           <img src="/logo-icon.png" alt="Quadrata" className="h-7 w-7 rounded-md opacity-90" />
           <span className="hidden text-sm font-semibold tracking-wide text-brand-100 2xl:inline">Atendimento</span>
         </NavLink>
+        <span className="min-w-0 flex-1 truncate text-base font-semibold md:hidden">{current?.label ?? "Atendimento"}</span>
 
-        <nav className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1.5 pr-1">
-          {items
-            .filter((i) => !i.admin || isAdmin)
-            .map(({ to, label, title, icon: Icon, badge }) => (
+        <nav className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1.5 pr-1 md:flex">
+          {visible.map(({ to, label, title, icon: Icon, badge }) => (
               <NavLink
                 key={to}
                 to={to}
@@ -104,19 +115,80 @@ export function Layout() {
           </button>
           <UserMenu name={user?.name ?? ""} role={user ? ROLE_LABELS[user.role] : ""} onLogout={() => void logout()} />
         </div>
+       </div>
       </header>
 
       <main className={`relative flex-1 ${fullBleed ? "overflow-hidden" : "overflow-y-auto"}`}>
-        {/* Marca d'água discreta, atrás do conteúdo. */}
+        {/* Marca d'água discreta, atrás do conteúdo (sem criar camada, para os painéis por cima cobrirem o menu). */}
         <div
           aria-hidden
-          className="pointer-events-none fixed inset-x-0 bottom-0 top-14 z-0 bg-[url('/logo.png')] bg-[length:min(34vw,300px)] bg-center bg-no-repeat opacity-[0.05]"
+          className="pointer-events-none fixed inset-x-0 bottom-0 top-14 -z-10 bg-[url('/logo.png')] bg-[length:min(34vw,300px)] bg-center bg-no-repeat opacity-[0.05]"
         />
-        <div className={`relative z-10 ${fullBleed ? "h-full" : "p-8"}`}>
+        <div className={`relative ${fullBleed ? "h-full" : "p-4 md:p-8"}`}>
           <Outlet />
         </div>
       </main>
+
+      {!inConversation && (
+        <nav className="z-30 flex shrink-0 border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] md:hidden" aria-label="Menu">
+          {mobileMain.map(({ to, label, icon: Icon }) => (
+            <NavLink
+              key={to}
+              to={to}
+              className={`flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${active(to) ? "font-semibold text-brand-700" : "text-slate-500"}`}
+            >
+              <Icon size={22} strokeWidth={active(to) ? 2.4 : 2} aria-hidden />
+              {label}
+            </NavLink>
+          ))}
+          {mobileMore.length > 0 && (
+            <MoreMenu items={mobileMore} active={mobileMore.some((i) => active(i.to))} />
+          )}
+        </nav>
+      )}
     </div>
+  );
+}
+
+/** Botão "Mais" da barra de baixo no celular: abre a lista das outras telas. */
+function MoreMenu({ items, active }: { items: Item[]; active: boolean }) {
+  const [open, setOpen] = useState(false);
+  const { pathname } = useLocation();
+  useEffect(() => setOpen(false), [pathname]);
+  const badge = items.reduce((n, i) => n + (i.badge ?? 0), 0);
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className={`relative flex flex-1 flex-col items-center gap-0.5 py-2 text-[11px] ${active ? "font-semibold text-brand-700" : "text-slate-500"}`}
+      >
+        <Menu size={22} aria-hidden />
+        Mais
+        {badge > 0 && (
+          <span className="absolute right-[calc(50%-20px)] top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-semibold leading-4 text-white">
+            {badge}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-end bg-black/40" onClick={() => setOpen(false)}>
+          <div
+            className="w-full rounded-t-2xl bg-white pb-[calc(env(safe-area-inset-bottom)+0.5rem)] pt-2 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+            role="menu"
+          >
+            <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-slate-300" />
+            {items.map(({ to, title, icon: Icon, badge: n }) => (
+              <NavLink key={to} to={to} role="menuitem" className="flex items-center gap-3 px-5 py-3 text-slate-800 active:bg-brand-50">
+                <Icon size={20} aria-hidden />
+                <span className="flex-1">{title}</span>
+                {!!n && <span className="rounded-full bg-red-600 px-2 text-xs font-semibold leading-5 text-white">{n}</span>}
+              </NavLink>
+            ))}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 

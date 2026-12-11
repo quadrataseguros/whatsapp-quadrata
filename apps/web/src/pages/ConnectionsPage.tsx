@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { CONNECTION_STATUS_LABELS, type ConnectionStatus, type PublicConnection } from "@wq/shared";
+import { Link } from "react-router";
 import { api } from "../lib/api";
 import { Alert, Button, Field, Input } from "../components/ui";
 
@@ -70,7 +71,12 @@ export function ConnectionsPage() {
           <h1 className="text-2xl font-semibold">Conexões</h1>
           <p className="text-sm text-slate-500">Números de WhatsApp conectados ao sistema.</p>
         </div>
-        <Button onClick={() => setCreating(true)}>Nova conexão</Button>
+        <div className="flex items-center gap-3">
+          <Link to="/integracoes" className="text-sm text-brand-700 hover:underline">
+            Integrações
+          </Link>
+          <Button onClick={() => setCreating(true)}>Nova conexão</Button>
+        </div>
       </div>
 
       {error && (

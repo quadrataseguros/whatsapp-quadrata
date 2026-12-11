@@ -424,3 +424,47 @@ model Ticket {
   @@index([conversationId, openedAt])
   @@map("tickets")
 }
+
+// ---------------------------------------------------------------------------
+// Integrações: outros sistemas da Quadrata (ex.: APP QUADRATA / Caixa Mágica)
+// enviam avisos pontuais com uma chave própria, sem login de atendente.
+
+/// Chave de integração. Só o hash (argon2) fica no banco; a chave aparece uma vez, ao criar.
+model IntegrationKey {
+  id          String    @id @default(uuid())
+  /// Nome do sistema que usa a chave (ex.: "APP QUADRATA").
+  name        String
+  /// Começo da chave (público), usado para achar o registro antes de conferir o hash.
+  prefix      String    @unique
+  keyHash     String    @map("key_hash")
+  createdById String?   @map("created_by_id")
+  lastUsedAt  DateTime? @map("last_used_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  requests IntegrationRequest[]
+
+  @@map("integration_keys")
+}
+
+/// Cada pedido de envio de uma integração: impede envio em dobro (mesma chave de pedido)
+/// e conta os limites por minuto e por dia.
+model IntegrationRequest {
+  id             String   @id @default(uuid())
+  keyId          String   @map("key_id")
+  /// Identificador do pedido no sistema de origem (repetir não envia de novo).
+  idempotencyKey String   @map("idempotency_key")
+  /// Origem informada pelo sistema (ex.: "Caixa Mágica"), mostrada na nota da conversa.
+  source         String?
+  conversationId String?  @map("conversation_id")
+  messageId      String?  @map("message_id")
+  status         String   @default("PENDING")
+  error          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  key IntegrationKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+
+  @@unique([keyId, idempotencyKey])
+  @@index([keyId, createdAt])
+  @@map("integration_requests")
+}

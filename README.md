@@ -232,6 +232,18 @@ Fica para depois: aviso de mensagem com o app fechado (notificação push).
 2. Digite um número que não existe e aperte `Enter`: a conversa abre pronta para escrever.
 3. Em Contatos, clique no nome de alguém: abre a conversa.
 
+### Integrações (Caixa Mágica do APP QUADRATA)
+
+Outros sistemas da Quadrata podem enviar **avisos pontuais** por aqui, sem login de atendente. O primeiro é a Caixa Mágica do APP QUADRATA (boas-vindas e "apólice emitida").
+
+- **Chaves:** em *Conexões → Integrações* (só administrador). A chave (`wqk_...`) aparece uma vez ao criar; no banco fica só o hash argon2. Revogar corta o acesso na hora.
+- **Envio:** `POST /api/integrations/messages` com `Authorization: Bearer wqk_...` e `{ phone, name?, text, idempotencyKey, source?, from? }`. Exceção combinada à regra "toda rota exige login": esta rota exige a chave de integração, nunca o cookie.
+  - Acha ou cria o contato (etiqueta com o nome da origem, ex. "Caixa Mágica") e a conversa no número conectado (`from` escolhe o número quando houver mais de um).
+  - Envia o texto **sem assinatura**, como mensagem automática, com uma **nota interna** "Mensagem automática enviada pela Caixa Mágica".
+  - Conversa nova fica **arquivada e sem dono**: não ocupa a caixa da equipe. Se o cliente responder, ela reabre sozinha e abre chamado, como qualquer conversa. Conversa já em atendimento continua aberta e com o mesmo atendente.
+  - Mesmo `idempotencyKey` não envia de novo. Limites por chave: **10 por minuto e 200 por 24 horas** (sem disparo em massa); acima disso, 429. Sem número conectado: 503 (o sistema de origem tenta depois).
+- **Testar:** `npm test` (arquivo `apps/api/test/integrations.test.ts`).
+
 ## Estrutura
 
 ```

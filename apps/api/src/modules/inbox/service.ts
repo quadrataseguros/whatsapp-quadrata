@@ -464,6 +464,74 @@ export class InboxService {
     });
   }
 
+  /**
+   * Aviso enviado por outro sistema (integração), ex.: boas-vindas da Caixa Mágica.
+   * Acha ou cria o contato e a conversa, envia o texto sem assinatura e deixa uma nota interna com a origem.
+   * Conversa nova fica arquivada (não ocupa a caixa da equipe); se o cliente responder, ela reabre sozinha.
+   * Não atribui atendente e não abre chamado.
+   */
+  async sendIntegration(input: { connectionId: string; phone: string; name?: string; text: string; source: string }) {
+    const contact = await this.prisma.contact.upsert({
+      where: { waId: input.phone },
+      create: { waId: input.phone, phone: input.phone, name: input.name || null },
+      update: {},
+    });
+    if (!contact.name && input.name) {
+      await this.prisma.contact.update({ where: { id: contact.id }, data: { name: input.name } });
+    }
+    const tag = await this.prisma.tag.upsert({ where: { name: input.source }, create: { name: input.source }, update: {} });
+    await this.prisma.contactTag.upsert({
+      where: { contactId_tagId: { contactId: contact.id, tagId: tag.id } },
+      create: { contactId: contact.id, tagId: tag.id },
+      update: {},
+    });
+
+    const existing = await this.prisma.conversation.findUnique({
+      where: { connectionId_contactId: { connectionId: input.connectionId, contactId: contact.id } },
+    });
+    const conv =
+      existing ??
+      (await this.prisma.conversation.create({
+        data: {
+          connectionId: input.connectionId,
+          contactId: contact.id,
+          chatJid: `${input.phone}@s.whatsapp.net`,
+          status: "ARCHIVED",
+          lastMessagePreview: null,
+        },
+      }));
+
+    const ticket = await this.tickets.current(conv.id);
+    await this.prisma.message.create({
+      data: {
+        conversationId: conv.id,
+        ticketId: ticket?.id ?? null,
+        direction: "OUT",
+        type: "TEXT",
+        text: `Mensagem automática enviada pela ${input.source}.`,
+        status: "SENT",
+        isNote: true,
+      },
+    });
+    const message = await this.prisma.message.create({
+      data: { conversationId: conv.id, ticketId: ticket?.id ?? null, direction: "OUT", type: "TEXT", text: input.text, status: "PENDING", isBot: true },
+    });
+    let result;
+    try {
+      const { externalId } = await this.sender.send(conv.connectionId, conv.chatJid, { type: "text", text: input.text });
+      result = await this.prisma.message.update({ where: { id: message.id }, data: { externalId, status: "SENT" } });
+    } catch (err) {
+      const error = err instanceof Error ? err.message : "Falha ao enviar";
+      this.logger.warn({ conversationId: conv.id, messageId: message.id, error }, "falha no envio da integração");
+      result = await this.prisma.message.update({ where: { id: message.id }, data: { status: "FAILED", error } });
+    }
+    await this.prisma.conversation.update({
+      where: { id: conv.id },
+      data: { lastMessageAt: new Date(), lastMessagePreview: preview("TEXT", input.text) },
+    });
+    return { conversationId: conv.id, message: result };
+  }
+
   async setDepartment(conversationId: string, actor: { id: string | null; name: string }, departmentId: string | null) {
     const conv = await this.loadConversation(conversationId);
     if (conv.departmentId === departmentId) return conv;

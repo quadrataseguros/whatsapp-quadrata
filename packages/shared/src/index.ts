@@ -842,3 +842,48 @@ export interface DigisacJob {
   error: string | null;
   createdAt: string;
 }
+
+// ---------------------------------------------------------------------------
+// Integrações (Caixa Mágica / APP QUADRATA)
+
+export const createIntegrationKeySchema = z.object({
+  name: z.string().trim().min(2, { message: "Dê um nome à chave" }).max(60, { message: "Nome muito longo" }),
+});
+
+export interface IntegrationKeyItem {
+  id: string;
+  name: string;
+  prefix: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  /** Envios nas últimas 24 horas. */
+  sentLast24h: number;
+}
+
+/** Limites por chave: avisos pontuais, nunca disparo em massa. */
+export const INTEGRATION_LIMITS = { perMinute: 10, perDay: 200, maxTextLength: 2000 } as const;
+
+export const integrationMessageSchema = z.object({
+  phone: z.string().transform((v, ctx) => {
+    const p = normalizePhone(v);
+    if (!p) {
+      ctx.addIssue({ code: "custom", message: "Telefone inválido" });
+      return z.NEVER;
+    }
+    return p;
+  }),
+  name: z.string().trim().max(100).optional(),
+  text: z
+    .string()
+    .trim()
+    .min(1, { message: "Texto vazio" })
+    .max(INTEGRATION_LIMITS.maxTextLength, { message: "Texto muito longo" }),
+  /** Repetir o mesmo valor não envia de novo. */
+  idempotencyKey: z.string().regex(/^[A-Za-z0-9:_-]{8,100}$/, { message: "idempotencyKey inválida" }),
+  /** Nome da origem mostrado na nota interna e na etiqueta (ex.: "Caixa Mágica"). */
+  source: z.string().trim().min(2).max(40).default("Integração"),
+  /** Número que envia (E.164 sem "+"). Sem ele, vale o único número conectado. */
+  from: z.string().regex(/^\d{10,15}$/, { message: "Número de origem inválido" }).optional(),
+});
+export type IntegrationMessageInput = z.input<typeof integrationMessageSchema>;

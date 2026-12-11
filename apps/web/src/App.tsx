@@ -13,6 +13,7 @@ import { BotPage } from "./pages/BotPage";
 import { StatsPage } from "./pages/StatsPage";
 import { DigisacImportPage } from "./pages/DigisacImportPage";
 import { OpenContactPage } from "./pages/OpenContactPage";
+import { IntegrationsPage } from "./pages/IntegrationsPage";
 
 export function App() {
   const { user, loading } = useAuth();
@@ -38,6 +39,7 @@ export function App() {
         <Route path="robo" element={user.role === "ADMIN" ? <BotPage /> : <Navigate to="/" replace />} />
         <Route path="estatisticas" element={user.role === "ADMIN" ? <StatsPage /> : <Navigate to="/" replace />} />
         <Route path="importar-digisac" element={user.role === "ADMIN" ? <DigisacImportPage /> : <Navigate to="/" replace />} />
+        <Route path="integracoes" element={user.role === "ADMIN" ? <IntegrationsPage /> : <Navigate to="/" replace />} />
         <Route path="funil" element={<PipelinePage />} />
         <Route path="contatos" element={<ContactsPage />} />
         <Route path="respostas-rapidas" element={<QuickRepliesPage />} />

@@ -18,7 +18,7 @@ export async function setupApp(opts: BuildOptions = {}): Promise<Ctx> {
 }
 
 export async function resetDb(prisma: PrismaClient) {
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE "users", "connections", "whatsapp_auth", "contacts", "conversations", "messages", "media", "events", "quick_replies", "tags", "contact_tags", "deals", "settings", "message_versions", "message_reactions", "tickets" RESTART IDENTITY CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE TABLE "users", "connections", "whatsapp_auth", "contacts", "conversations", "messages", "media", "events", "quick_replies", "tags", "contact_tags", "deals", "settings", "message_versions", "message_reactions", "tickets", "integration_keys", "integration_requests" RESTART IDENTITY CASCADE`);
 }
 
 export async function createUser(

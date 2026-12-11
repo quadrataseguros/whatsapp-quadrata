@@ -26,6 +26,7 @@ import { StatsService } from "./modules/stats/service.js";
 import { statsRoutes } from "./modules/stats/routes.js";
 import { DigisacImportService } from "./modules/digisac/service.js";
 import { digisacRoutes } from "./modules/digisac/routes.js";
+import { integrationRoutes } from "./modules/integrations/routes.js";
 import fastifyMultipart from "@fastify/multipart";
 
 declare module "fastify" {
@@ -118,6 +119,7 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
       await api.register(botRoutes);
       await api.register(statsRoutes);
       await api.register(digisacRoutes);
+      await api.register(integrationRoutes);
     },
     { prefix: "/api" },
   );

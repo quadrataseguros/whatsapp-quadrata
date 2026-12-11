@@ -280,7 +280,7 @@ export class BaileysProvider implements WhatsAppProvider {
         payload = { video: content.data, mimetype: content.mimeType, caption: content.caption };
         break;
       case "audio":
-        payload = { audio: content.data, mimetype: content.mimeType };
+        payload = { audio: content.data, mimetype: content.mimeType, ptt: !!content.ptt };
         break;
       case "document":
         payload = {

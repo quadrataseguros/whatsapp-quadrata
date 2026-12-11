@@ -2,6 +2,7 @@ import type { Logger } from "pino";
 import type { PrismaClient } from "../../lib/prisma.js";
 import { TicketService, protocolOf } from "../stats/tickets.js";
 import { badRequest, notFound } from "../../lib/errors.js";
+import { VOICE_MIME_TYPE, isRecordedAudio, toVoiceNote } from "./voice.js";
 import type {
   DeliveryStatus,
   IncomingMessage,
@@ -348,7 +349,9 @@ export class InboxService {
     actor: Actor,
     input:
       | { type: "text"; text: string }
-      | { type: "file"; data: Buffer; mimeType: string; fileName?: string; caption?: string },
+      | { type: "file"; data: Buffer; mimeType: string; fileName?: string; caption?: string }
+      /** Gravação do microfone do painel: vira mensagem de voz. */
+      | { type: "voice"; data: Buffer; mimeType: string },
     opts: { quotedMessageId?: string; forwarded?: boolean } = {},
   ) {
     const conv = await this.loadConversation(conversationId);
@@ -372,11 +375,28 @@ export class InboxService {
       if (!text) throw badRequest("Escreva uma mensagem");
       content = { type: "text", text: sign(text)! };
       type = "TEXT";
+    } else if (input.type === "voice") {
+      if (!isRecordedAudio(input.mimeType)) throw badRequest("Formato de áudio não suportado");
+      const data = await toVoiceNote(input.data);
+      type = "AUDIO";
+      content = { type: "audio", data, mimeType: VOICE_MIME_TYPE, ptt: true };
+      const media = await this.prisma.media.create({
+        data: { mimeType: VOICE_MIME_TYPE, fileName: "audio.ogg", size: data.length, data: new Uint8Array(data) },
+      });
+      mediaId = media.id;
     } else {
       const kind = fileKind(input.mimeType);
       type = KIND_TO_TYPE[kind];
       text = input.caption?.trim() || undefined;
-      content = { type: kind, data: input.data, mimeType: input.mimeType, fileName: input.fileName, caption: sign(text) };
+      content = {
+        type: kind,
+        data: input.data,
+        mimeType: input.mimeType,
+        fileName: input.fileName,
+        caption: sign(text),
+        // Áudio OGG (ex.: mensagem de voz encaminhada) continua indo como mensagem de voz.
+        ptt: kind === "audio" && input.mimeType.startsWith("audio/ogg"),
+      };
       const media = await this.prisma.media.create({
         data: { mimeType: input.mimeType, fileName: input.fileName, size: input.data.length, data: new Uint8Array(input.data) },
       });

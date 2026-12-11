@@ -278,6 +278,23 @@ export async function inboxRoutes(app: FastifyInstance) {
     return reply.status(201).send({ message: toChatMessage(full) });
   });
 
+  // Áudio gravado pelo microfone do painel: o servidor converte e envia como mensagem de voz.
+  app.post<{ Params: { id: string } }>("/conversations/:id/voice", async (req, reply) => {
+    const file = await req.file();
+    if (!file) throw badRequest("Grave um áudio");
+    const data = await file.toBuffer();
+    if (file.file.truncated) throw badRequest("Áudio maior que 16 MB");
+    if (data.length === 0) throw badRequest("Áudio vazio");
+    const quotedField = file.fields.quotedMessageId;
+    const quotedMessageId =
+      quotedField && !Array.isArray(quotedField) && quotedField.type === "field" && String(quotedField.value)
+        ? String(quotedField.value)
+        : undefined;
+    const m = await inbox.send(req.params.id, actor(req), { type: "voice", data, mimeType: file.mimetype || "" }, { quotedMessageId });
+    const full = await prisma.message.findUniqueOrThrow({ where: { id: m.id }, include: messageInclude });
+    return reply.status(201).send({ message: toChatMessage(full) });
+  });
+
   app.post<{ Params: { id: string } }>("/conversations/:id/notes", async (req, reply) => {
     const { text } = noteSchema.parse(req.body);
     const m = await inbox.addNote(req.params.id, actor(req), text);

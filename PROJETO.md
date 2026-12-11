@@ -1,4 +1,4 @@
-# Projeto: Sistema de Atendimento WhatsApp (substituição do Digisac)
+# Projeto: weZap, sistema de atendimento WhatsApp (substituição do Digisac)
 
 Cliente: Quadrata Seguros / Quadrata Corretora de Seguros
 Responsável técnico: a definir

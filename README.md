@@ -1,6 +1,6 @@
-# Quadrata Atendimento (whatsapp-quadrata)
+# weZap (whatsapp-quadrata)
 
-Sistema interno de atendimento pelo WhatsApp da Quadrata Seguros: um número, vários atendentes.
+O weZap é o sistema interno de atendimento pelo WhatsApp da Quadrata Seguros: um número, vários atendentes.
 Substitui o Digisac. Escopo completo e regras no [PROJETO.md](PROJETO.md).
 
 ## Situação
@@ -143,6 +143,11 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - Logomarca: é o arquivo oficial da Quadrata (balão com Q, QUADRATA / linha azul / SEGUROS), só recortado, sem redesenho. Aparece no login e na marca d'água. O balão com Q, também recortado do oficial e sobre fundo branco, é o ícone do canto do menu, do favicon e do app instalado (Android e iPhone). Nesses ícones o azul do balão vira verde do WhatsApp (`#25D366`), para o app de atendimento não se confundir com o app da Quadrata no celular; o desenho é o mesmo.
   - Como testar: abra o login e compare com o logotipo oficial; veja o ícone na aba do navegador e no canto do menu. No celular, remova o app da tela inicial e instale de novo para pegar o ícone novo.
 
+### Nome do sistema: weZap
+- O sistema se chama **weZap** (com essa grafia). O nome aparece no título do login, na aba do navegador, no canto do menu (telas largas), no nome do app instalado (PWA), no texto de mensagem exportada e no nome do aparelho vinculado no WhatsApp.
+- O logotipo oficial e o ícone verde não mudaram. O repositório continua `whatsapp-quadrata`.
+  - Como testar: abra o login e veja "weZap" abaixo do logotipo e na aba. No celular, remova o app da tela inicial e instale de novo para ver o nome novo. O nome do aparelho vinculado só muda numa nova leitura de QR Code; os números já conectados seguem com o nome antigo até lá.
+
 ### Versão para celular
 
 O mesmo painel se adapta a telas pequenas (abaixo de 768 px). No computador nada muda.
@@ -263,7 +268,7 @@ O cartão do funil vira a venda: ao entrar em **Proposta enviada**, a venda apar
 
 O menu **Funil** virou **Dashboard** (`/dashboard`; `/funil` redireciona). No alto fica a **caixa de PDF**; embaixo, o funil de vendas.
 
-- **Arrastar o PDF da proposta** (ou tocar para escolher; vários de uma vez) manda o arquivo para a **Caixa Mágica** do APP QUADRATA, que lê com IA, cadastra o cliente e manda as boas-vindas pelo WhatsApp Equipe, conforme o modo que ela já tem (revisão ou automático, WhatsApp em teste ou ativo).
+- **Arrastar o PDF da proposta** (ou tocar para escolher; vários de uma vez) manda o arquivo para a **Caixa Mágica** do APP QUADRATA, que lê com IA, cadastra o cliente e manda as boas-vindas pelo weZap, conforme o modo que ela já tem (revisão ou automático, WhatsApp em teste ou ativo).
 - **Fila segura:** o PDF fica criptografado no banco (AES-256-GCM) só até a Caixa Mágica receber; depois é apagado. Fora do ar, tenta de novo (30 s, 1 min, 2 min… até 30 min, 12 tentativas). Chave recusada ou PDF recusado param na hora, com o motivo na lista. O mesmo PDF (sha256) não entra duas vezes; se a Caixa Mágica já o conhecia, a proposta aparece como "já recebido" e a venda é lançada à mão.
 - **Volta da leitura:** a Caixa Mágica avisa `POST /api/integrations/proposals/:id/reading` (mesma chave de integração das boas-vindas). Só chegam nome e telefone do segurado, seguradora, ramo, prêmio total e líquido, resultado e motivos; **CPF não sai do app**. Pedido desconhecido é aceito sem guardar.
 - **Conferir e lançar:** a lista mostra cada PDF (enviando, lendo, lida, com erro). Em "Conferir e lançar" o formulário já vem com cliente, produto, seguradora (convertida para a lista da Arena) e prêmio líquido; a vendedora informa o que o PDF não traz (novo ou renovação e o % de comissão) e lança. O cartão nasce em **Proposta enviada**, no nome de quem arrastou o PDF, com o contato achado pelo telefone (ou criado), e a venda segue para a Arena como na etapa 1. Nome e telefone lidos são apagados do banco ao lançar ou descartar.

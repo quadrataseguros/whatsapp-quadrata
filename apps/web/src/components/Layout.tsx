@@ -6,7 +6,7 @@ import {
   BellOff,
   Bot,
   ChevronDown,
-  KanbanSquare,
+  LayoutDashboard,
   Menu,
   LogOut,
   Search,
@@ -37,12 +37,12 @@ export function Layout() {
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
   const notify = useNotifications();
-  const fullBleed = ["/", "/conversas", "/funil", "/contatos"].some((p) => (p === "/" ? pathname === "/" : pathname.startsWith(p)));
+  const fullBleed = ["/", "/conversas", "/dashboard", "/contatos"].some((p) => (p === "/" ? pathname === "/" : pathname.startsWith(p)));
   const isAdmin = user?.role === "ADMIN";
 
   const items: Item[] = [
     { to: "/", label: "Conversas", title: "Conversas", icon: MessageSquare },
-    { to: "/funil", label: "Funil", title: "Funil de vendas", icon: KanbanSquare },
+    { to: "/dashboard", label: "Dashboard", title: "Dashboard: vendas, Arena e funil", icon: LayoutDashboard },
     { to: "/contatos", label: "Contatos", title: "Contatos", icon: Users },
     { to: "/estatisticas", label: "Estatísticas", title: "Estatísticas de atendimento", icon: BarChart3, admin: true, badge: notify.agedTickets },
     { to: "/respostas-rapidas", label: "Respostas", title: "Respostas rápidas", icon: Zap },
@@ -54,7 +54,7 @@ export function Layout() {
   const active = (to: string) => (to === "/" ? pathname === "/" || pathname.startsWith("/conversas") : pathname.startsWith(to));
   const visible = items.filter((i) => !i.admin || isAdmin);
   // Celular: as quatro telas do dia a dia ficam na barra de baixo; o resto vai para "Mais".
-  const MOBILE_MAIN = ["/", "/funil", "/contatos", "/respostas-rapidas"];
+  const MOBILE_MAIN = ["/", "/dashboard", "/contatos", "/respostas-rapidas"];
   const mobileMain = visible.filter((i) => MOBILE_MAIN.includes(i.to));
   const mobileMore = visible.filter((i) => !MOBILE_MAIN.includes(i.to));
   // Com uma conversa aberta no celular, ela ocupa a tela toda (como no WhatsApp).

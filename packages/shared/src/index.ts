@@ -479,7 +479,7 @@ const valueCents = z
   .nullable()
   .optional();
 
-const saleFields = {
+export const saleFields = {
   insurer: z.enum(INSURERS, { message: "Seguradora inválida" }).nullable().optional(),
   product: z.enum(PRODUCT_IDS, { message: "Produto inválido" }).nullable().optional(),
   saleType: z.enum(SALE_TYPES, { message: "Informe se é seguro novo ou renovação" }).nullable().optional(),
@@ -1063,4 +1063,139 @@ export interface ArenaStatus {
   counts: { pending: number; sent: number; failed: number };
   /** Pendentes e com erro, mais recentes primeiro. */
   items: ArenaQueueItem[];
+}
+
+// ---------------------------------------------------------------------------
+// Caixa de PDF do Dashboard: proposta arrastada → Caixa Mágica → conferir e lançar a venda
+
+export const PROPOSAL_STATUSES = ["QUEUED", "SENT", "READ", "DUPLICATE", "FAILED", "LAUNCHED", "DISCARDED"] as const;
+export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
+
+export const MAX_PROPOSAL_PDF_BYTES = 16 * 1024 * 1024;
+
+/** O que a Caixa Mágica devolve depois de ler o PDF (nunca traz CPF). */
+export const proposalReadingSchema = z.object({
+  estado: z.enum(["lida", "erro"]),
+  resultado: z.enum(["publicada", "proposta", "revisar", "aguardando"]).nullable().default(null),
+  motivos: z.array(z.string().max(300)).max(20).default([]),
+  seguradora: z.string().max(80).nullable().default(null),
+  ramo: z.string().max(40).nullable().default(null),
+  ramoNome: z.string().max(80).nullable().default(null),
+  numeroProposta: z.string().max(80).nullable().default(null),
+  numeroApolice: z.string().max(80).nullable().default(null),
+  premioTotal: z.number().nonnegative().nullable().default(null),
+  premioLiquido: z.number().nonnegative().nullable().default(null),
+  segurado: z
+    .object({ nome: z.string().max(120).nullable().default(null), telefone: z.string().max(30).nullable().default(null) })
+    .default({ nome: null, telefone: null }),
+  whatsapp: z.string().max(120).nullable().default(null),
+});
+export type ProposalReading = z.infer<typeof proposalReadingSchema>;
+
+/** Ramo da Caixa Mágica (apólice) → produto da Arena. */
+export function productFromRamo(ramo: string | null | undefined): ProductId | null {
+  if (!ramo) return null;
+  switch (ramo) {
+    case "AUTO":
+      return "auto";
+    case "RESIDENCIAL":
+      return "resid";
+    case "VIDA_INDIVIDUAL":
+    case "VIDA_GRUPO":
+      return "vida";
+    case "EMPRESARIAL":
+    case "CONDOMINIO":
+      return "empre";
+    case "CONSORCIO":
+      return "consorcio";
+    default:
+      return "outros";
+  }
+}
+
+/** Seguradora lida pela Caixa Mágica ("Porto", "Mitsui Sumitomo", "Yelum"...) → seguradora da Arena, ou null se não houver. */
+export function insurerFromReading(name: string | null | undefined): Insurer | null {
+  if (!name) return null;
+  const n = foldText(name).replace(/[^a-z0-9 ]+/g, " ").trim();
+  const table: [string, Insurer][] = [
+    ["porto", "PORTO"],
+    ["azul", "AZUL"],
+    ["itau", "ITAÚ"],
+    ["allianz", "ALLIANZ"],
+    ["tokio", "TOKIO MARINE"],
+    ["bradesco", "BRADESCO"],
+    ["yelum", "YELLUM"],
+    ["yellum", "YELLUM"],
+    ["hdi", "HDI"],
+    ["suhai", "SUHAI"],
+    ["zurich", "ZURICH"],
+    ["mitsui", "MITSUI"],
+    ["aliro", "ALIRO"],
+  ];
+  return table.find(([k]) => n.includes(k))?.[1] ?? null;
+}
+
+/** Valores sugeridos para o formulário de conferência (a vendedora confere e completa o resto). */
+export interface ProposalPrefill {
+  product: ProductId | null;
+  insurer: Insurer | null;
+  netPremiumCents: number | null;
+  creditCents: number | null;
+  clientName: string | null;
+  /** Telefone já no formato do contato (E.164 sem "+"), quando o PDF trouxe um válido. */
+  phone: string | null;
+}
+
+export function prefillFromReading(r: ProposalReading | null): ProposalPrefill {
+  if (!r || r.estado !== "lida") {
+    return { product: null, insurer: null, netPremiumCents: null, creditCents: null, clientName: null, phone: null };
+  }
+  const product = productFromRamo(r.ramo);
+  return {
+    product,
+    insurer: isCreditProduct(product) ? "PORTO" : insurerFromReading(r.seguradora),
+    // Só o prêmio líquido: o total (com IOF e juros) valeria comissão a mais na Arena.
+    netPremiumCents: r.premioLiquido != null && r.premioLiquido > 0 ? Math.round(r.premioLiquido * 100) : null,
+    creditCents: null,
+    clientName: r.segurado.nome?.trim() || null,
+    phone: r.segurado.telefone ? normalizePhone(r.segurado.telefone) : null,
+  };
+}
+
+export interface ProposalItem {
+  id: string;
+  fileName: string;
+  status: ProposalStatus;
+  /** Quem arrastou o PDF (vira o responsável pela venda). */
+  uploadedBy: PersonRef | null;
+  error: string | null;
+  /** Motivos que a Caixa Mágica deu para pedir conferência (sem dados pessoais). */
+  reasons: string[];
+  /** O que a Caixa Mágica fez: cliente cadastrado, convite enviado, etc. */
+  outcome: "publicada" | "proposta" | "revisar" | "aguardando" | null;
+  whatsapp: string | null;
+  prefill: ProposalPrefill;
+  dealId: string | null;
+  createdAt: string;
+  readAt: string | null;
+}
+
+export const launchProposalSchema = z.object({
+  /** Cliente escolhido na busca; sem ele, vale o telefone lido do PDF. */
+  contactId: z.guid().nullable().optional(),
+  /** Nome para o contato novo, quando não há contactId. */
+  clientName: z.string().trim().max(100).nullable().optional(),
+  phone: z.string().nullable().optional(),
+  insurer: saleFields.insurer,
+  product: saleFields.product,
+  saleType: saleFields.saleType,
+  netPremiumCents: saleFields.netPremiumCents,
+  creditCents: saleFields.creditCents,
+  commissionPct: saleFields.commissionPct,
+});
+export type LaunchProposalInput = z.input<typeof launchProposalSchema>;
+
+export interface ProposalStatusInfo {
+  /** CAIXA_MAGICA_URL e CAIXA_MAGICA_TOKEN definidas no servidor. */
+  configured: boolean;
 }

@@ -45,6 +45,11 @@ services:
         sync: false
       - key: ARENA_INTEGRATION_KEY
         sync: false
+      # Caixa de PDF do Dashboard: endereço do APP QUADRATA e o CAIXA_MAGICA_TOKEN de lá.
+      - key: CAIXA_MAGICA_URL
+        sync: false
+      - key: CAIXA_MAGICA_TOKEN
+        sync: false
 
 databases:
   - name: whatsapp-quadrata-db

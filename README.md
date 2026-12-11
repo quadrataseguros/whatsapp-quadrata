@@ -140,6 +140,8 @@ Atenção: o celular precisa entrar na internet pelo menos a cada 14 dias, senã
 - Menu no topo, na horizontal, com ícones: Conversas, Funil, Contatos, Estatísticas, Respostas, Robô, Conexões e Atendentes. Em telas menores ficam só os ícones (o nome aparece ao passar o mouse).
 - "Minha conta" e "Sair" ficam no menu do usuário, à direita; o sino liga e desliga o som de nova mensagem.
 - Tons de azul da marca (azul `#2a8bff` e azul-marinho `#0c2749`), logomarca pequena no canto e como marca d'água bem discreta no fundo. O verde ficou só para "conectado", "online" e mensagens de sucesso.
+- Logomarca: é o arquivo oficial da Quadrata (balão com Q, QUADRATA / linha azul / SEGUROS), só recortado, sem redesenho. Aparece no login e na marca d'água. O balão com Q, também recortado do oficial e sobre fundo branco, é o ícone do canto do menu, do favicon e do app instalado (Android e iPhone).
+  - Como testar: abra o login e compare com o logotipo oficial; veja o ícone na aba do navegador e no canto do menu. No celular, remova o app da tela inicial e instale de novo para pegar o ícone novo.
 
 ### Versão para celular
 

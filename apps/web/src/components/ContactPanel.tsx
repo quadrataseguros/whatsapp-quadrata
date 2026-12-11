@@ -13,6 +13,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatDateTime, formatListTime } from "../lib/format";
 import { Avatar } from "./Avatar";
+import { ContactLink } from "./ContactLink";
 
 const box = "w-full rounded-md border border-slate-300 px-2 py-1.5 text-sm focus:border-brand-500 focus:outline-none";
 
@@ -194,9 +195,23 @@ export function ContactPanel({
   return (
     <div className="text-sm">
       <div className="flex items-center gap-3 border-b border-slate-200 px-4 py-4">
-        <Avatar name={c.displayName} url={c.avatarUrl} size={48} />
+        {showConversations ? (
+          <ContactLink contactId={c.id}>
+            <Avatar name={c.displayName} url={c.avatarUrl} size={48} />
+          </ContactLink>
+        ) : (
+          <Avatar name={c.displayName} url={c.avatarUrl} size={48} />
+        )}
         <div className="min-w-0">
-          <div className="truncate font-semibold">{c.displayName}</div>
+          <div className="truncate font-semibold">
+            {showConversations ? (
+              <ContactLink contactId={c.id} className="hover:text-brand-700">
+                {c.displayName}
+              </ContactLink>
+            ) : (
+              c.displayName
+            )}
+          </div>
           {phone && <div className="text-slate-500">{phone}</div>}
           {c.pushName && c.pushName !== c.displayName && (
             <div className="truncate text-xs text-slate-400">No WhatsApp: {c.pushName}</div>

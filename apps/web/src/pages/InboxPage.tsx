@@ -11,11 +11,14 @@ import { api } from "../lib/api";
 import { formatListTime } from "../lib/format";
 import { ConversationView } from "../components/ConversationView";
 import { Avatar } from "../components/Avatar";
+import { useNewConversation } from "../components/NewConversation";
+import { Plus } from "lucide-react";
 
 type Counts = { mine: number; unassigned: number; all: number };
 
 export function InboxPage() {
   const { id: selectedId } = useParams();
+  const { openNewConversation } = useNewConversation();
   const [filter, setFilter] = useState<ConversationFilter>(
     () => (localStorage.getItem("inbox.filter") as ConversationFilter) || "all",
   );
@@ -70,12 +73,25 @@ export function InboxPage() {
         className={`w-full shrink-0 flex-col border-r border-slate-200 bg-white md:flex md:w-80 lg:w-96 ${selectedId ? "hidden" : "flex"}`}
       >
         <div className="border-b border-slate-200 p-3">
-          <input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Buscar por nome ou número"
-            className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
-          />
+          <div className="flex gap-2">
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Buscar por nome ou número"
+              className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none"
+            />
+            <button
+              onClick={() => {
+                const digits = q.replace(/\D/g, "");
+                openNewConversation(digits.length >= 10 && /^[\d\s()+\-.]+$/.test(q.trim()) ? { phone: q.trim() } : q.trim() ? { name: q.trim() } : {});
+              }}
+              title="Nova conversa"
+              aria-label="Nova conversa"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-sm hover:bg-brand-700"
+            >
+              <Plus size={20} aria-hidden />
+            </button>
+          </div>
           <select
             value={department}
             onChange={(e) => setDepartment(e.target.value)}
@@ -110,6 +126,17 @@ export function InboxPage() {
           {!loading && items.length === 0 && (
             <p className="p-6 text-center text-sm text-slate-500">
               {q ? "Nenhuma conversa encontrada." : "Nenhuma conversa aqui."}
+              {q.trim() && (
+                <button
+                  onClick={() => {
+                    const digits = q.replace(/\D/g, "");
+                    openNewConversation(digits.length >= 10 && /^[\d\s()+\-.]+$/.test(q.trim()) ? { phone: q.trim() } : { name: q.trim() });
+                  }}
+                  className="mt-3 flex w-full items-center justify-center gap-1 rounded-md border border-brand-200 bg-brand-50 px-3 py-2 font-medium text-brand-700 hover:bg-brand-100"
+                >
+                  <Plus size={16} aria-hidden /> Iniciar conversa
+                </button>
+              )}
             </p>
           )}
           {items.map((c) => (

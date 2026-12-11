@@ -5,6 +5,7 @@ import { formatPhone, type ContactDetail, type ContactSummary, type TagRef } fro
 import { api } from "../lib/api";
 import { formatListTime } from "../lib/format";
 import { Avatar } from "../components/Avatar";
+import { ContactLink } from "../components/ContactLink";
 import { ContactPanel, TagChip } from "../components/ContactPanel";
 
 const box = "rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none";
@@ -13,7 +14,7 @@ export function ContactsPage() {
   const [params, setParams] = useSearchParams();
   const { user } = useAuth();
   const selected = params.get("id");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(() => params.get("q") ?? "");
   const [tag, setTag] = useState("");
   const [page, setPage] = useState(1);
   const [tags, setTags] = useState<TagRef[]>([]);
@@ -24,6 +25,15 @@ export function ContactsPage() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const select = (id: string | null) => setParams(id ? { id } : {});
+
+  // "Ver todos" da busca do topo chega com ?q=.
+  const urlQ = params.get("q");
+  useEffect(() => {
+    if (urlQ !== null) {
+      setQ(urlQ);
+      setPage(1);
+    }
+  }, [urlQ]);
 
   const load = useCallback(async () => {
     try {
@@ -135,10 +145,16 @@ export function ContactsPage() {
                   className={`cursor-pointer border-b border-slate-100 hover:bg-slate-50 ${selected === c.id ? "bg-brand-50" : ""}`}
                 >
                   <td className="w-14 py-2 pl-4">
-                    <Avatar name={c.displayName} url={c.avatarUrl} size={36} />
+                    <ContactLink contactId={c.id} className="block">
+                      <Avatar name={c.displayName} url={c.avatarUrl} size={36} />
+                    </ContactLink>
                   </td>
                   <td className="py-2">
-                    <div className="font-medium">{c.displayName}</div>
+                    <div className="font-medium">
+                      <ContactLink contactId={c.id} className="hover:text-brand-700">
+                        {c.displayName}
+                      </ContactLink>
+                    </div>
                     <div className="text-xs text-slate-500">{formatPhone(c.phone)}</div>
                     {c.tags.length > 0 && (
                       <div className="mt-1 flex flex-wrap gap-1 sm:hidden">

@@ -12,6 +12,7 @@ import { PipelinePage } from "./pages/PipelinePage";
 import { BotPage } from "./pages/BotPage";
 import { StatsPage } from "./pages/StatsPage";
 import { DigisacImportPage } from "./pages/DigisacImportPage";
+import { OpenContactPage } from "./pages/OpenContactPage";
 
 export function App() {
   const { user, loading } = useAuth();
@@ -31,6 +32,7 @@ export function App() {
       <Route element={<Layout />}>
         <Route index element={<InboxPage />} />
         <Route path="conversas/:id" element={<InboxPage />} />
+        <Route path="abrir/:contactId" element={<OpenContactPage />} />
         <Route path="atendentes" element={user.role === "ADMIN" ? <UsersPage /> : <Navigate to="/" replace />} />
         <Route path="conexoes" element={user.role === "ADMIN" ? <ConnectionsPage /> : <Navigate to="/" replace />} />
         <Route path="robo" element={user.role === "ADMIN" ? <BotPage /> : <Navigate to="/" replace />} />

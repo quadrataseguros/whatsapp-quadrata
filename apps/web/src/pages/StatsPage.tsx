@@ -417,7 +417,11 @@ function TicketTable({ rows, valueLabel, value }: { rows: StatsTicketRow[]; valu
                 {t.protocol}
               </Link>
             </td>
-            <td className="px-3 py-2">{t.contactName}</td>
+            <td className="px-3 py-2">
+              <Link to={`/conversas/${t.conversationId}`} title="Abrir conversa" className="hover:text-brand-700 hover:underline">
+                {t.contactName}
+              </Link>
+            </td>
             <td className="px-3 py-2">{t.assigneeName ?? <span className="text-slate-400">Sem atendente</span>}</td>
             <td className="px-3 py-2">{t.departmentName ?? "—"}</td>
             <td className="px-3 py-2 tabular-nums">{formatDateTime(t.openedAt)}</td>

@@ -787,6 +787,11 @@ function Composer({
     if (replyTo) textarea.current?.focus();
   }, [replyTo]);
 
+  // Ao abrir a conversa, a caixa de texto já fica pronta para digitar (no celular não, para não abrir o teclado).
+  useEffect(() => {
+    if (!coarsePointer) textarea.current?.focus();
+  }, [conversationId, coarsePointer]);
+
   // "/" no início do campo abre a lista de respostas rápidas.
   const slash = text.match(/^\/(\S*)$/);
   const query = slash?.[1]?.toLowerCase() ?? "";

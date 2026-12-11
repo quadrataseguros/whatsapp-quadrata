@@ -9,7 +9,6 @@ let ana: { id: string; cookie: string };
 let bruno: { id: string; cookie: string };
 let connectionId: string;
 let phone: FakeProvider;
-void bruno;
 
 beforeAll(async () => {
   ctx = await setupApp({ providerFactory: factory });

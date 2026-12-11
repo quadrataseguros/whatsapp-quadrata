@@ -69,6 +69,7 @@ export interface PublicUser {
 export interface ApiError {
   error: string;
   details?: Record<string, string[]>;
+  code?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -410,26 +411,64 @@ export interface NotificationItem {
   createdAt: string;
 }
 
-/** Telefone digitado → E.164 sem "+". Número brasileiro sem DDI ganha o 55. */
-export function normalizePhone(input: string): string | null {
+/** DDDs válidos no Brasil (Anatel). */
+const BR_DDDS = new Set([
+  11, 12, 13, 14, 15, 16, 17, 18, 19, 21, 22, 24, 27, 28, 31, 32, 33, 34, 35, 37, 38, 41, 42, 43, 44, 45, 46, 47, 48, 49,
+  51, 53, 54, 55, 61, 62, 63, 64, 65, 66, 67, 68, 69, 71, 73, 74, 75, 77, 79, 81, 82, 83, 84, 85, 86, 87, 88, 89, 91, 92,
+  93, 94, 95, 96, 97, 98, 99,
+]);
+
+/** Motivo de um telefone ser inválido, ou null se estiver certo. Número brasileiro sem DDI ganha o 55. */
+export function phoneProblem(input: string): string | null {
   const d = input.replace(/\D/g, "");
-  if (input.trim().startsWith("+")) return d.length >= 10 && d.length <= 15 ? d : null;
-  if (d.length === 10 || d.length === 11) return `55${d}`;
-  if (d.length >= 12 && d.length <= 15) return d;
+  const international = input.trim().startsWith("+");
+  if (!d) return "Informe o telefone com DDD";
+  if (!international && (d.length === 10 || d.length === 11)) return brProblem(d);
+  if (d.length >= 12 && d.length <= 15) return d.startsWith("55") ? brProblem(d.slice(2)) : null;
+  if (international && d.length >= 10 && d.length <= 15) return null;
+  return "Telefone inválido. Use DDD + número, ex.: 11 91234-5678";
+}
+
+function brProblem(local: string): string | null {
+  if (local.length !== 10 && local.length !== 11) return "Telefone brasileiro deve ter DDD + 8 ou 9 dígitos";
+  if (!BR_DDDS.has(Number(local.slice(0, 2)))) return `DDD ${local.slice(0, 2)} não existe`;
+  if (local.length === 11 && local[2] !== "9") return "Celular com 9 dígitos deve começar com 9";
+  if (local.length === 10 && local[2] === "0") return "Telefone inválido. Use DDD + número, ex.: 11 91234-5678";
   return null;
 }
 
+/** Telefone digitado → E.164 sem "+" (ex.: 5511912345678), ou null se for inválido. */
+export function normalizePhone(input: string): string | null {
+  if (phoneProblem(input)) return null;
+  const d = input.replace(/\D/g, "");
+  if (!input.trim().startsWith("+") && (d.length === 10 || d.length === 11)) return `55${d}`;
+  return d;
+}
+
+/**
+ * Formas do mesmo número brasileiro com e sem o 9º dígito (E.164 sem "+").
+ * Ex.: 5511984315118 → [5511984315118, 551184315118]. Número de fora devolve só ele mesmo.
+ */
+export function phoneVariants(e164: string): string[] {
+  const m = e164.match(/^55(\d{2})(\d{8,9})$/);
+  if (!m) return [e164];
+  const [, ddd, n] = m;
+  if (n!.length === 9 && n![0] === "9") return [e164, `55${ddd}${n!.slice(1)}`];
+  if (n!.length === 8 && /[6-9]/.test(n![0]!)) return [e164, `55${ddd}9${n}`];
+  return [e164];
+}
+
+const phoneField = z.string().transform((v, ctx) => {
+  const problem = phoneProblem(v);
+  if (problem) {
+    ctx.addIssue({ code: "custom", message: problem });
+    return z.NEVER;
+  }
+  return normalizePhone(v)!;
+});
+
 export const createContactSchema = z.object({
-  phone: z
-    .string()
-    .transform((v, ctx) => {
-      const p = normalizePhone(v);
-      if (!p) {
-        ctx.addIssue({ code: "custom", message: "Telefone inválido. Use DDD + número, ex.: 11 91234-5678" });
-        return z.NEVER;
-      }
-      return p;
-    }),
+  phone: phoneField,
   name: z.string().trim().max(100, { message: "Nome muito longo" }).optional(),
   email: z
     .union([z.literal(""), z.email({ message: "E-mail inválido" })])
@@ -438,6 +477,62 @@ export const createContactSchema = z.object({
 });
 
 export const startConversationSchema = z.object({ connectionId: z.guid({ message: "Escolha o número" }) });
+
+/** Abrir a conversa de um contato (pela busca ou clicando no nome em qualquer tela). */
+export const openContactSchema = z.object({ connectionId: z.guid({ message: "Escolha o número" }).optional() });
+
+/** Botão "+": inicia conversa com um número (cria o contato se ele não existir). */
+export const startByPhoneSchema = z.object({
+  phone: phoneField,
+  name: z.string().trim().max(100, { message: "Nome muito longo" }).optional(),
+  connectionId: z.guid({ message: "Escolha o número" }).optional(),
+  departmentId: z.guid({ message: "Departamento inválido" }).optional(),
+  tagIds: z.array(z.guid()).max(20).optional(),
+});
+
+/** Situação do atendimento do contato na busca: aberto (com atendente), na fila (sem atendente) ou fechado. */
+export type ContactSearchStatus = "open" | "queue" | "closed";
+
+export const CONTACT_SEARCH_STATUS_LABELS: Record<ContactSearchStatus, string> = {
+  open: "Aberto",
+  queue: "Na fila",
+  closed: "Fechado",
+};
+
+export interface ContactSearchResult {
+  id: string;
+  displayName: string;
+  name: string | null;
+  pushName: string | null;
+  phone: string | null;
+  avatarUrl: string | null;
+  tags: TagRef[];
+  /** Conversa mais recente do contato (null se nunca conversou). */
+  conversationId: string | null;
+  lastMessageAt: string | null;
+  lastMessagePreview: string | null;
+  assignedTo: PersonRef | null;
+  status: ContactSearchStatus | null;
+}
+
+export interface ContactSearchResponse {
+  results: ContactSearchResult[];
+  total: number;
+  /** Número digitado (E.164 sem "+") quando ele é válido e nenhum contato o tem: oferece "Iniciar conversa". */
+  newPhone: string | null;
+}
+
+/** Busca começa com 2 letras ou 3 dígitos (RQ-BUS-07). */
+export function isSearchable(q: string): boolean {
+  const t = q.trim();
+  if (/^[\d\s()+\-.]+$/.test(t)) return t.replace(/\D/g, "").length >= 3;
+  return t.length >= 2;
+}
+
+/** Minúsculas e sem acentos, para comparar textos na busca. */
+export function foldText(s: string): string {
+  return s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
 
 export interface DealEvent {
   id: string;

@@ -64,7 +64,7 @@ export function Layout() {
       >
        <div className="flex h-14 items-center gap-2 px-3">
         <NavLink to="/" className="mr-2 flex shrink-0 items-center gap-2" title="Quadrata Atendimento">
-          <img src="/logo-icon.png" alt="Quadrata" className="h-7 w-7 rounded-md opacity-90" />
+          <img src="/logo-icon.png" alt="Quadrata" className="h-7 w-7 rounded-md" />
           <span className="hidden text-sm font-semibold tracking-wide text-brand-100 2xl:inline">Atendimento</span>
         </NavLink>
         <span className="min-w-0 flex-1 truncate text-base font-semibold md:hidden">{current?.label ?? "Atendimento"}</span>

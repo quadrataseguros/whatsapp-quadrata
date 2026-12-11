@@ -165,6 +165,19 @@ Fica para depois: aviso de mensagem com o app fechado (notificação push).
 6. No computador, sem mudanças: arrastar no funil, menu no topo e ficha ao lado continuam como antes.
 7. Sem celular à mão: no Chrome do computador, F12 > ícone de celular (Ctrl+Shift+M) e escolha um iPhone.
 
+### Áudio pelo microfone
+- Com o campo de mensagem vazio, o botão **Enviar** vira um 🎤. Ao tocar, o navegador pede o microfone (só na primeira vez) e começa a gravar, com cronômetro.
+- **⏹ Parar** encerra a gravação; dá para **ouvir** antes de mandar. A 🗑️ descarta; ➤ envia. Limite de 10 minutos.
+- O servidor converte a gravação (webm do Chrome/Android, mp4 do iPhone) para OGG/Opus com o `ffmpeg-static` e envia como **mensagem de voz** do WhatsApp (com play e onda, não como arquivo). Se estiver respondendo a uma mensagem, o áudio vai como resposta a ela.
+- O áudio fica salvo no histórico e aparece com o player. Mensagem de voz não tem legenda, então o nome do atendente não vai junto para o cliente.
+- O microfone só funciona em HTTPS (o endereço do Render já é) ou em `localhost`.
+
+#### Como testar o áudio
+1. Abra uma conversa com o campo vazio e toque no 🎤. Permita o microfone.
+2. Fale alguns segundos, toque em ⏹, ouça no ▶ e envie.
+3. No celular do cliente, o áudio chega como mensagem de voz e toca normalmente.
+4. Repita no celular (Android e iPhone, pelo app instalado) e teste a 🗑️ durante a gravação e depois de parar.
+
 ### Equipe inicial
 - Na subida do servidor, se a variável `TEAM_INITIAL_PASSWORD` estiver preenchida no Render, são criados como atendentes os que ainda não têm login: Pamela Leite, Quadrata Seguros, Dyovanna Mablym, Manuella, Alana Pinheiro e Lillyan (e-mail `nome@quadrataseguros.com`). A lista fica em `INITIAL_TEAM`, em `apps/api/src/modules/users/service.ts`.
 - Quem já existe não é alterado. Cada pessoa troca a senha em "Minha conta". Depois da primeira subida, a variável pode ser apagada.

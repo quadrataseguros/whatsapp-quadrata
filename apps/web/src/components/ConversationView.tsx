@@ -20,6 +20,7 @@ import { ArrowLeft, EllipsisVertical, IdCard, X } from "lucide-react";
 import { useIsMobile, useMediaQuery } from "../lib/useMediaQuery";
 import { ForwardModal, InfoModal, MessageMenu, Modal, ShareModal, Toast, type MessageAction } from "./MessageActions";
 import { EmojiButton } from "./EmojiPicker";
+import { MicButton, VoiceRecorder, canRecordAudio } from "./VoiceRecorder";
 
 type Item = { kind: "message"; at: string; m: ChatMessage } | { kind: "event"; at: string; e: ConversationEvent };
 
@@ -826,6 +827,17 @@ function Composer({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [recording, setRecording] = useState(false);
+
+  async function sendVoice(audio: Blob) {
+    if (audio.size > 16 * 1024 * 1024) throw new Error("Áudio maior que 16 MB");
+    const ext = audio.type.includes("mp4") ? "m4a" : audio.type.includes("ogg") ? "ogg" : "webm";
+    const form = new FormData();
+    if (replyTo) form.append("quotedMessageId", replyTo.id);
+    form.append("file", audio, `gravacao.${ext}`);
+    await apiUpload(`/conversations/${conversationId}/voice`, form);
+    await onSent();
+  }
 
   async function submit() {
     if (busy) return;
@@ -972,58 +984,71 @@ function Composer({
           <span className="hidden text-xs text-slate-400 sm:inline">O texto abaixo vai como legenda.</span>
         </div>
       )}
-      <div className="flex items-end gap-2">
-        <EmojiButton onPick={insertEmoji} />
-        {!note && (
-          <>
-            <input
-              ref={fileInput}
-              type="file"
-              className="hidden"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+      {recording ? (
+        <VoiceRecorder onSend={sendVoice} onClose={() => setRecording(false)} />
+      ) : (
+        <div className="flex items-end gap-2">
+          <EmojiButton onPick={insertEmoji} />
+          {!note && (
+            <>
+              <input
+                ref={fileInput}
+                type="file"
+                className="hidden"
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+              <button
+                onClick={() => fileInput.current?.click()}
+                className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50"
+                title="Anexar imagem, áudio ou documento"
+              >
+                📎
+              </button>
+            </>
+          )}
+          <textarea
+            ref={textarea}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setPickIndex(0);
+              if (!e.target.value.startsWith("/")) setPickerClosed(false);
+            }}
+            onKeyDown={onKeyDown}
+            spellCheck
+            lang="pt-BR"
+            autoCorrect="on"
+            autoCapitalize="sentences"
+            rows={isMobile ? 1 : 2}
+            placeholder={
+              note
+                ? isMobile
+                  ? "Nota só para a equipe…"
+                  : "Escreva uma nota para a equipe…"
+                : isMobile
+                  ? "Mensagem (/ para respostas)"
+                  : "Escreva uma mensagem… (/ para respostas rápidas · Enter envia · Shift+Enter quebra linha)"
+            }
+            className="max-h-32 min-w-0 flex-1 resize-none rounded-md border border-slate-300 px-3 py-2 text-sm [field-sizing:content] focus:border-brand-500 focus:outline-none md:[field-sizing:fixed]"
+          />
+          {!note && !busy && !text.trim() && !file && canRecordAudio() ? (
+            <MicButton
+              onClick={() => {
+                setError(null);
+                setRecording(true);
+              }}
             />
+          ) : (
             <button
-              onClick={() => fileInput.current?.click()}
-              className="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm hover:bg-slate-50"
-              title="Anexar imagem, áudio ou documento"
+              onClick={() => void submit()}
+              disabled={busy || (!text.trim() && !file)}
+              className={`rounded-md px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${note ? "bg-amber-500 hover:bg-amber-600" : "bg-brand-600 hover:bg-brand-700"}`}
             >
-              📎
+              {busy ? "Enviando…" : note ? "Salvar nota" : "Enviar"}
             </button>
-          </>
-        )}
-        <textarea
-          ref={textarea}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            setPickIndex(0);
-            if (!e.target.value.startsWith("/")) setPickerClosed(false);
-          }}
-          onKeyDown={onKeyDown}
-          spellCheck
-          lang="pt-BR"
-          autoCorrect="on"
-          autoCapitalize="sentences"
-          rows={isMobile ? 1 : 2}
-          placeholder={
-            note
-              ? isMobile
-                ? "Nota só para a equipe…"
-                : "Escreva uma nota para a equipe…"
-              : isMobile
-                ? "Mensagem (/ para respostas)"
-                : "Escreva uma mensagem… (/ para respostas rápidas · Enter envia · Shift+Enter quebra linha)"
-          }
-          className="max-h-32 min-w-0 flex-1 resize-none rounded-md border border-slate-300 px-3 py-2 text-sm [field-sizing:content] focus:border-brand-500 focus:outline-none md:[field-sizing:fixed]"
-        />
-        <button
-          onClick={() => void submit()}
-          disabled={busy || (!text.trim() && !file)}
-          className={`rounded-md px-4 py-2 text-sm font-medium text-white disabled:opacity-50 ${note ? "bg-amber-500 hover:bg-amber-600" : "bg-brand-600 hover:bg-brand-700"}`}
-        >
-          {busy ? "Enviando…" : note ? "Salvar nota" : "Enviar"}
-        </button>
-      </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

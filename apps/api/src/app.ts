@@ -90,6 +90,8 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
       directives: {
         defaultSrc: ["'self'"],
         imgSrc: ["'self'", "data:", "blob:"],
+        // blob: = ouvir o áudio gravado no microfone antes de enviar.
+        mediaSrc: ["'self'", "blob:"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         connectSrc: ["'self'"],
       },

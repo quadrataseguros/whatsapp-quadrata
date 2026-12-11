@@ -2,6 +2,26 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { IncomingMessage } from "../src/modules/whatsapp/provider.js";
 import { fakeFactory, type FakeProvider } from "./fake-provider.js";
 import { createUser, login, resetDb, setupApp, type Ctx } from "./helpers.js";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import ffmpegStatic from "ffmpeg-static";
+
+/** Simula a gravação do Chrome: 1 segundo de áudio em webm/opus. */
+async function recordedWebm(): Promise<Buffer> {
+  const dir = await mkdtemp(join(tmpdir(), "wq-teste-"));
+  const out = join(dir, "gravacao.webm");
+  try {
+    await promisify(execFile)((ffmpegStatic as unknown as string | null) ?? "ffmpeg", [
+      "-loglevel", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "libopus", out,
+    ]);
+    return await readFile(out);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
 
 const { fakes, factory } = fakeFactory();
 let ctx: Ctx;
@@ -207,6 +227,52 @@ describe("envio", () => {
     const media = await get(`/media/${res.json().message.media.id}`);
     expect(media.headers["content-type"]).toBe("application/pdf");
     expect(media.body).toContain("%PDF");
+  });
+
+  it("envia áudio gravado no microfone como mensagem de voz", async () => {
+    await receive(incoming());
+    const conv = await onlyConversation();
+    const recorded = await recordedWebm();
+    const boundary = "----voz";
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="gravacao.webm"\r\nContent-Type: audio/webm;codecs=opus\r\n\r\n`,
+      ),
+      recorded,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const res = await ctx.app.inject({
+      method: "POST",
+      url: `/api/conversations/${conv.id}/voice`,
+      headers: { cookie: ana.cookie, "content-type": `multipart/form-data; boundary=${boundary}` },
+      payload: body,
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.json().message).toMatchObject({ type: "AUDIO", status: "SENT" });
+    const sent = phone.sent[0]!.content;
+    expect(sent).toMatchObject({ type: "audio", mimeType: "audio/ogg; codecs=opus", ptt: true });
+    expect(sent.type !== "text" && sent.data.subarray(0, 4).toString()).toBe("OggS");
+
+    const media = await get(`/media/${res.json().message.media.id}`);
+    expect(media.headers["content-type"]).toBe("audio/ogg; codecs=opus");
+    expect((await ctx.prisma.conversation.findUniqueOrThrow({ where: { id: conv.id } })).lastMessagePreview).toContain("Áudio");
+  });
+
+  it("áudio do microfone em formato estranho é recusado", async () => {
+    await receive(incoming());
+    const conv = await onlyConversation();
+    const boundary = "----voz";
+    const body =
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="x.pdf"\r\nContent-Type: application/pdf\r\n\r\n%PDF\r\n` +
+      `--${boundary}--\r\n`;
+    const res = await ctx.app.inject({
+      method: "POST",
+      url: `/api/conversations/${conv.id}/voice`,
+      headers: { cookie: ana.cookie, "content-type": `multipart/form-data; boundary=${boundary}` },
+      payload: body,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(phone.sent).toHaveLength(0);
   });
 
   it("nota interna nunca vai para o cliente", async () => {

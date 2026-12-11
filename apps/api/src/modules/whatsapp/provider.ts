@@ -49,7 +49,15 @@ export type DeliveryStatus = "SENT" | "DELIVERED" | "READ" | "FAILED";
 
 export type OutgoingContent =
   | { type: "text"; text: string }
-  | { type: "image" | "video" | "audio" | "document"; data: Buffer; mimeType: string; fileName?: string; caption?: string };
+  | {
+      type: "image" | "video" | "audio" | "document";
+      data: Buffer;
+      mimeType: string;
+      fileName?: string;
+      caption?: string;
+      /** Só para áudio: true = mensagem de voz gravada (OGG/Opus), como o microfone do WhatsApp. */
+      ptt?: boolean;
+    };
 
 /** Mudanças numa mensagem que já existe: apagada, editada ou reação. */
 export type MessageChange =

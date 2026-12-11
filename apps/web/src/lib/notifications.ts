@@ -3,7 +3,7 @@ import { useLocation, useNavigate } from "react-router";
 import type { NotificationItem } from "@wq/shared";
 import { api } from "./api";
 
-const BASE_TITLE = "Quadrata Atendimento";
+const BASE_TITLE = "weZap";
 const POLL_MS = 5000;
 
 let audio: AudioContext | null = null;

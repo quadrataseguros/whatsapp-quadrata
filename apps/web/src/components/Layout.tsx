@@ -70,11 +70,11 @@ export function Layout() {
         className={`z-30 shrink-0 bg-gradient-to-r from-brand-950 via-brand-900 to-brand-800 pt-[env(safe-area-inset-top)] text-white shadow-md ${inConversation ? "hidden md:block" : ""}`}
       >
        <div className="flex h-14 items-center gap-2 px-3">
-        <NavLink to="/" className="mr-2 flex shrink-0 items-center gap-2" title="Quadrata Atendimento">
+        <NavLink to="/" className="mr-2 flex shrink-0 items-center gap-2" title="weZap">
           <img src="/logo-icon.png" alt="Quadrata" className="h-7 w-7 rounded-md" />
-          <span className="hidden text-sm font-semibold tracking-wide text-brand-100 2xl:inline">Atendimento</span>
+          <span className="hidden text-sm font-semibold tracking-wide text-brand-100 2xl:inline">weZap</span>
         </NavLink>
-        <span className="min-w-0 flex-1 truncate text-base font-semibold md:hidden">{current?.label ?? "Atendimento"}</span>
+        <span className="min-w-0 flex-1 truncate text-base font-semibold md:hidden">{current?.label ?? "weZap"}</span>
 
         <nav className="hidden min-w-0 flex-1 items-center gap-1 overflow-x-auto py-1.5 pr-1 md:flex">
           {visible.map(({ to, label, title, icon: Icon, badge }) => (

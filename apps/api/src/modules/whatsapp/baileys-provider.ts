@@ -113,7 +113,7 @@ export class BaileysProvider implements WhatsAppProvider {
       ...(version ? { version } : {}),
       auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, this.logger) },
       logger: this.logger,
-      browser: Browsers.macOS("Quadrata Atendimento"),
+      browser: Browsers.macOS("weZap"),
       markOnlineOnConnect: false,
       // Sem histórico completo no MVP: só o sincronismo mínimo que o WhatsApp exige.
       syncFullHistory: false,

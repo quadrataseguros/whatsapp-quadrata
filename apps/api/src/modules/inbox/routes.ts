@@ -435,7 +435,7 @@ export async function inboxRoutes(app: FastifyInstance) {
     const line = (x: typeof before[number], mark = "  ") =>
       `${mark}[${fmt(x.createdAt)}] ${who(x)}: ${x.text ?? `(${x.type.toLowerCase()})`}${x.deletedAt ? " [apagada]" : ""}`;
     const body = [
-      "Quadrata Atendimento: mensagem exportada",
+      "weZap: mensagem exportada",
       `Cliente: ${contactName}`,
       `Telefone: ${formatPhone(m.conversation.contact.phone) ?? "-"}`,
       `Número da empresa: ${m.conversation.connection.name}`,

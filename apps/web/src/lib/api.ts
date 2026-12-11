@@ -5,6 +5,7 @@ export class ApiRequestError extends Error {
     public status: number,
     message: string,
     public details?: Record<string, string[]>,
+    public code?: string,
   ) {
     super(message);
   }
@@ -19,7 +20,7 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   });
   const data = (await res.json().catch(() => ({}))) as T & Partial<ApiError>;
   if (!res.ok) {
-    throw new ApiRequestError(res.status, data.error ?? "Erro inesperado", data.details);
+    throw new ApiRequestError(res.status, data.error ?? "Erro inesperado", data.details, data.code);
   }
   return data;
 }

@@ -3,15 +3,23 @@ import {
   contactTagsSchema,
   contactUpdateSchema,
   createContactSchema,
+  isSearchable,
+  normalizePhone,
+  openContactSchema,
+  startByPhoneSchema,
   startConversationSchema,
   tagSchema,
   type ContactDetail,
+  type ContactSearchResponse,
+  type ContactSearchResult,
   type ContactSummary,
 } from "@wq/shared";
-import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
+import { HttpError, badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
+import { findContactByPhone, isPhoneQuery, searchContactIds } from "./search.js";
 import { avatarUrl, dealInclude, displayName, toDealCard, toTag } from "./mappers.js";
 
 const PAGE_SIZE = 50;
+const SEARCH_LIMIT = 10;
 
 const summaryInclude = {
   tags: { include: { tag: true }, orderBy: { tag: { name: "asc" as const } } },
@@ -97,21 +105,17 @@ export async function contactRoutes(app: FastifyInstance) {
 
   app.get<{ Querystring: { q?: string; tag?: string; page?: string } }>("/contacts", async (req) => {
     const q = req.query.q?.trim();
-    const digits = q?.replace(/\D/g, "");
     const page = Math.max(1, Number(req.query.page) || 1);
-    const where = {
-      ...(q
-        ? {
-            OR: [
-              { name: { contains: q, mode: "insensitive" as const } },
-              { pushName: { contains: q, mode: "insensitive" as const } },
-              { email: { contains: q, mode: "insensitive" as const } },
-              ...(digits && digits.length >= 3 ? [{ phone: { contains: digits } }] : []),
-            ],
-          }
-        : {}),
-      ...(req.query.tag ? { tags: { some: { tagId: req.query.tag } } } : {}),
-    };
+    const tagId = req.query.tag || undefined;
+    if (q) {
+      // Mesma busca do campo global ("Ver todos"), paginada.
+      const { ids, total } = await searchContactIds(prisma, q, { limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE, tagId });
+      const rows = await prisma.contact.findMany({ where: { id: { in: ids } }, include: summaryInclude });
+      const byId = new Map(rows.map((r) => [r.id, r]));
+      const contacts = ids.flatMap((id) => (byId.has(id) ? [toSummary(byId.get(id)!)] : []));
+      return { contacts, total, page, pageSize: PAGE_SIZE };
+    }
+    const where = tagId ? { tags: { some: { tagId } } } : {};
     const [rows, total] = await Promise.all([
       prisma.contact.findMany({
         where,
@@ -125,10 +129,58 @@ export async function contactRoutes(app: FastifyInstance) {
     return { contacts: rows.map(toSummary), total, page, pageSize: PAGE_SIZE };
   });
 
+  /** Busca instantânea do campo no topo: até 10 contatos com a conversa mais recente de cada um. */
+  app.get<{ Querystring: { q?: string } }>("/contacts/search", async (req): Promise<ContactSearchResponse> => {
+    const q = (req.query.q ?? "").slice(0, 100).trim();
+    if (!isSearchable(q)) return { results: [], total: 0, newPhone: null };
+    const [{ ids, total }, newPhone] = await Promise.all([
+      searchContactIds(prisma, q, { limit: SEARCH_LIMIT }),
+      (async () => {
+        const phone = isPhoneQuery(q) ? normalizePhone(q) : null;
+        if (!phone) return null;
+        return (await findContactByPhone(prisma, phone)) ? null : phone;
+      })(),
+    ]);
+    const rows = await prisma.contact.findMany({
+      where: { id: { in: ids } },
+      include: {
+        tags: { include: { tag: true }, orderBy: { tag: { name: "asc" } } },
+        conversations: {
+          include: { assignedTo: { select: { id: true, name: true } } },
+          orderBy: { lastMessageAt: "desc" },
+          take: 1,
+        },
+      },
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const results = ids.flatMap((id): ContactSearchResult[] => {
+      const c = byId.get(id);
+      if (!c) return [];
+      const v = c.conversations[0];
+      return [
+        {
+          id: c.id,
+          displayName: displayName(c),
+          name: c.name,
+          pushName: c.pushName,
+          phone: c.phone,
+          avatarUrl: avatarUrl(c.avatarMediaId),
+          tags: c.tags.map((t) => toTag(t.tag)),
+          conversationId: v?.id ?? null,
+          lastMessageAt: v?.lastMessagePreview ? v.lastMessageAt.toISOString() : null,
+          lastMessagePreview: v?.lastMessagePreview ?? null,
+          assignedTo: v?.assignedTo ?? null,
+          status: !v ? null : v.status === "ARCHIVED" ? "closed" : v.assignedToId ? "open" : "queue",
+        },
+      ];
+    });
+    return { results, total, newPhone };
+  });
+
   app.post("/contacts", async (req, reply) => {
     const input = createContactSchema.parse(req.body);
-    const existing = await prisma.contact.findFirst({ where: { OR: [{ waId: input.phone }, { phone: input.phone }] } });
-    if (existing) throw conflict("Já existe um contato com este telefone");
+    const existing = await findContactByPhone(prisma, input.phone);
+    if (existing) throw conflict(`Já existe um contato com este telefone: ${displayName(existing)}`);
     const c = await prisma.contact.create({
       data: { waId: input.phone, phone: input.phone, name: input.name || null, email: input.email ?? null },
     });
@@ -180,31 +232,98 @@ export async function contactRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post<{ Params: { id: string } }>("/contacts/:id/conversations", async (req, reply) => {
-    const { connectionId } = startConversationSchema.parse(req.body);
-    const contact = await loadContact(req.params.id);
+  /**
+   * Conversa do contato por um número da empresa: devolve a que existe ou cria uma nova (vazia).
+   * O chamado só abre quando alguém envia a primeira mensagem.
+   */
+  async function conversationFor(
+    contact: { id: string; phone: string | null },
+    connectionId: string,
+    userId: string,
+    departmentId?: string,
+  ): Promise<{ conversationId: string; created: boolean }> {
     const connection = await prisma.connection.findUnique({ where: { id: connectionId } });
     if (!connection) throw notFound("Número não encontrado");
-
     const existing = await prisma.conversation.findUnique({
       where: { connectionId_contactId: { connectionId, contactId: contact.id } },
     });
-    if (existing) {
-      if (existing.status === "ARCHIVED") await app.inbox.reopen(existing.id, actorOf(req));
-      return { conversationId: existing.id };
-    }
+    if (existing) return { conversationId: existing.id, created: false };
 
     if (!contact.phone) throw badRequest("Contato sem telefone");
+    const department = departmentId
+      ? await prisma.department.findUnique({ where: { id: departmentId } })
+      : await prisma.department.findFirst({ where: { isDefault: true, active: true } });
+    if (departmentId && !department) throw badRequest("Departamento não encontrado");
     const conv = await prisma.conversation.create({
       data: {
         connectionId,
         contactId: contact.id,
         chatJid: `${contact.phone}@s.whatsapp.net`,
-        assignedToId: req.currentUser.id,
+        assignedToId: userId,
+        departmentId: department?.id ?? null,
         lastMessagePreview: null,
       },
     });
-    return reply.status(201).send({ conversationId: conv.id });
+    return { conversationId: conv.id, created: true };
+  }
+
+  /** Sem número escolhido: usa a conversa mais recente, ou o único número da empresa. */
+  async function openConversation(
+    contact: { id: string; phone: string | null },
+    userId: string,
+    opts: { connectionId?: string; departmentId?: string } = {},
+  ) {
+    if (opts.connectionId) return conversationFor(contact, opts.connectionId, userId, opts.departmentId);
+    const latest = await prisma.conversation.findFirst({ where: { contactId: contact.id }, orderBy: { lastMessageAt: "desc" } });
+    if (latest) return { conversationId: latest.id, created: false };
+    const connections = await prisma.connection.findMany({ select: { id: true }, take: 2 });
+    if (connections.length === 0) throw badRequest("Nenhum número de WhatsApp cadastrado. Peça ao administrador para conectar um.");
+    if (connections.length > 1) throw new HttpError(409, "Escolha por qual número falar com o contato", "CHOOSE_CONNECTION");
+    return conversationFor(contact, connections[0]!.id, userId, opts.departmentId);
+  }
+
+  app.post<{ Params: { id: string } }>("/contacts/:id/conversations", async (req, reply) => {
+    const { connectionId } = startConversationSchema.parse(req.body);
+    const contact = await loadContact(req.params.id);
+    const existing = await prisma.conversation.findUnique({
+      where: { connectionId_contactId: { connectionId, contactId: contact.id } },
+    });
+    if (existing?.status === "ARCHIVED") await app.inbox.reopen(existing.id, actorOf(req));
+    const r = await conversationFor(contact, connectionId, req.currentUser.id);
+    return reply.status(r.created ? 201 : 200).send({ conversationId: r.conversationId });
+  });
+
+  /** Clicar no nome ou na foto em qualquer tela: abre a conversa do contato (RQ-BUS-01). */
+  app.post<{ Params: { id: string } }>("/contacts/:id/open", async (req) => {
+    const { connectionId } = openContactSchema.parse(req.body ?? {});
+    const contact = await loadContact(req.params.id);
+    const r = await openConversation(contact, req.currentUser.id, { connectionId });
+    return { conversationId: r.conversationId, contactId: contact.id };
+  });
+
+  /** Botão "+": abre a conversa com um número; cria o contato só se o número ainda não existe (RQ-BUS-19 a 21). */
+  app.post("/contacts/start", async (req, reply) => {
+    const input = startByPhoneSchema.parse(req.body);
+    let contact = await findContactByPhone(prisma, input.phone);
+    const existed = !!contact;
+    if (!contact) {
+      contact = await prisma.contact.create({ data: { waId: input.phone, phone: input.phone, name: input.name || null } });
+      await contactEvent("CONTACT_CREATED", contact.id, actorOf(req));
+    }
+    if (input.tagIds?.length) {
+      const tags = await prisma.tag.findMany({ where: { id: { in: input.tagIds } }, select: { id: true } });
+      await prisma.contactTag.createMany({
+        data: tags.map((t) => ({ contactId: contact!.id, tagId: t.id })),
+        skipDuplicates: true,
+      });
+    }
+    const r = await openConversation(contact, req.currentUser.id, {
+      connectionId: input.connectionId,
+      departmentId: input.departmentId,
+    });
+    return reply
+      .status(existed ? 200 : 201)
+      .send({ conversationId: r.conversationId, contactId: contact.id, existed });
   });
 
   // ------------------------------------------------------------ LGPD

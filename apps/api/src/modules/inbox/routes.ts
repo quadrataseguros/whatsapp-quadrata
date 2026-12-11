@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import {
+  isSearchable,
   assignSchema,
   CONVERSATION_FILTERS,
   conversationDepartmentSchema,
@@ -19,6 +20,7 @@ import { protocolOf } from "../stats/tickets.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { preview } from "./service.js";
 import { displayName } from "../contacts/mappers.js";
+import { searchContactIds } from "../contacts/search.js";
 
 const conversationInclude = {
   contact: true,
@@ -173,19 +175,12 @@ export async function inboxRoutes(app: FastifyInstance) {
       archived: { status: "ARCHIVED" as const },
     }[filter];
 
+    // Mesma busca do campo do topo: número sem formatação e 9º dígito, texto sem acentos e em qualquer ordem.
     const q = req.query.q?.trim();
-    const digits = q?.replace(/\D/g, "");
-    const search = q
-      ? {
-          contact: {
-            OR: [
-              { name: { contains: q, mode: "insensitive" as const } },
-              { pushName: { contains: q, mode: "insensitive" as const } },
-              ...(digits && digits.length >= 3 ? [{ phone: { contains: digits } }] : []),
-            ],
-          },
-        }
-      : {};
+    const search =
+      q && isSearchable(q)
+        ? { contactId: { in: (await searchContactIds(prisma, q, { limit: 500 })).ids } }
+        : {};
 
     const [rows, mine, unassigned, all] = await Promise.all([
       prisma.conversation.findMany({

@@ -9,6 +9,8 @@ import {
   KanbanSquare,
   Menu,
   LogOut,
+  Search,
+  X,
   MessageSquare,
   Smartphone,
   UserCog,
@@ -19,6 +21,8 @@ import {
 import { ROLE_LABELS } from "@wq/shared";
 import { useAuth } from "../lib/auth";
 import { useNotifications } from "../lib/notifications";
+import { GlobalSearch } from "./GlobalSearch";
+import { NewConversationProvider } from "./NewConversation";
 
 interface Item {
   to: string;
@@ -56,8 +60,11 @@ export function Layout() {
   // Com uma conversa aberta no celular, ela ocupa a tela toda (como no WhatsApp).
   const inConversation = pathname.startsWith("/conversas/");
   const current = visible.find((i) => active(i.to));
+  const [mobileSearch, setMobileSearch] = useState(false);
+  useEffect(() => setMobileSearch(false), [pathname]);
 
   return (
+    <NewConversationProvider>
     <div className="flex h-dvh flex-col">
       <header
         className={`z-30 shrink-0 bg-gradient-to-r from-brand-950 via-brand-900 to-brand-800 pt-[env(safe-area-inset-top)] text-white shadow-md ${inConversation ? "hidden md:block" : ""}`}
@@ -93,7 +100,19 @@ export function Layout() {
             ))}
         </nav>
 
+        <div className="hidden w-60 shrink-0 md:block lg:w-72 xl:w-80">
+          <GlobalSearch />
+        </div>
+
         <div className="flex shrink-0 items-center gap-1">
+          <button
+            onClick={() => setMobileSearch(true)}
+            className="rounded-lg p-2 text-brand-100 hover:bg-white/10 hover:text-white md:hidden"
+            aria-label="Buscar contato"
+            title="Buscar contato"
+          >
+            <Search size={20} aria-hidden />
+          </button>
           {notify.permission === "default" && (
             <button
               onClick={() => void notify.enableBrowserNotifications()}
@@ -116,6 +135,14 @@ export function Layout() {
           <UserMenu name={user?.name ?? ""} role={user ? ROLE_LABELS[user.role] : ""} onLogout={() => void logout()} />
         </div>
        </div>
+       {mobileSearch && (
+         <div className="flex items-center gap-2 px-3 pb-2 md:hidden">
+           <GlobalSearch autoFocus onDone={() => setMobileSearch(false)} />
+           <button onClick={() => setMobileSearch(false)} className="rounded-lg p-2 text-brand-100 hover:bg-white/10" aria-label="Fechar busca">
+             <X size={20} aria-hidden />
+           </button>
+         </div>
+       )}
       </header>
 
       <main className={`relative flex-1 ${fullBleed ? "overflow-hidden" : "overflow-y-auto"}`}>
@@ -147,6 +174,7 @@ export function Layout() {
         </nav>
       )}
     </div>
+    </NewConversationProvider>
   );
 }
 

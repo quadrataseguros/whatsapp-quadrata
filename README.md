@@ -204,6 +204,19 @@ Fica para depois: aviso de mensagem com o app fechado (notificação push).
 2. Clique em **Encerrar atendimento**, confira o protocolo na janela e confirme. A conversa sai das abertas, aparece em Arquivadas e mostra o registro com o protocolo.
 3. Mande uma mensagem do celular do cliente: a conversa volta para a fila e o topo mostra um protocolo novo.
 
+### Busca de contatos e botão "+"
+- **Busca no topo de todas as telas** (`Ctrl+K` ou `/`): os contatos aparecem enquanto você digita, a partir de 2 letras ou 3 dígitos. Procura em nome, nome do WhatsApp, telefone (qualquer parte), e-mail e tags.
+- **Número** ignora a formatação e considera o 9º dígito: "(11) 98765-4321", "11987654321", "98765" e "1187654321" acham o mesmo contato. **Texto** ignora acentos e maiúsculas, aceita palavras em qualquer ordem e parte da palavra ("fabr" acha Fabricio).
+- Cada resultado mostra foto, nome, número, tags, última mensagem, atendente e situação (aberto, na fila, fechado), com o trecho encontrado em negrito. Setas, `Enter` e `Esc` funcionam; `Ctrl+Enter` ou o botão do meio abrem em nova aba. "Ver todos (N)" leva à tela de Contatos com a mesma busca, que também vale na lista de Conversas.
+- **Número que não existe**: a lista oferece "+ Iniciar conversa com (11) 9XXXX-XXXX". Texto sem resultado oferece "+ Novo contato".
+- **Botão "+"** fixo na lista de Conversas: janela rápida com número, nome, número da empresa (se houver mais de um), departamento e tags. O número é validado (DDD e quantidade de dígitos) e, se já existir (com ou sem o 9), abre o contato existente em vez de duplicar.
+- **Clicar no nome ou na foto** do contato em Contatos, no Funil e nas Estatísticas abre a conversa. Sem conversa ainda, ela é criada vazia; o chamado só abre ao enviar a primeira mensagem. Enviar numa conversa encerrada a reabre.
+
+#### Como testar
+1. Digite parte de um número ou nome no campo do topo e confira a lista.
+2. Digite um número que não existe e aperte `Enter`: a conversa abre pronta para escrever.
+3. Em Contatos, clique no nome de alguém: abre a conversa.
+
 ## Estrutura
 
 ```

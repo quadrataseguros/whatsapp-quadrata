@@ -14,7 +14,7 @@ export function registerErrorHandler(app: FastifyInstance) {
       return reply.status(400).send({ error: first, details });
     }
     if (err instanceof HttpError) {
-      return reply.status(err.statusCode).send({ error: err.message });
+      return reply.status(err.statusCode).send(err.code ? { error: err.message, code: err.code } : { error: err.message });
     }
     const statusCode = (err as FastifyError).statusCode;
     if (statusCode === 429) {

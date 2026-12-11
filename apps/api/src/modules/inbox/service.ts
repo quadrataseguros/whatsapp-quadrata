@@ -383,6 +383,8 @@ export class InboxService {
       mediaId = media.id;
     }
 
+    // Mensagem numa conversa encerrada reabre a conversa (e o chamado abaixo).
+    if (conv.status === "ARCHIVED") await this.reopen(conv.id, actor);
     const ticket = await this.tickets.ensureOpen(conv.id, new Date(), "agent");
     const message = await this.prisma.message.create({
       data: {

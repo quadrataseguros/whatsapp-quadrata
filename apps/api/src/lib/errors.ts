@@ -2,6 +2,8 @@ export class HttpError extends Error {
   constructor(
     public readonly statusCode: number,
     message: string,
+    /** Código para o painel reagir (ex.: CHOOSE_CONNECTION). */
+    public readonly code?: string,
   ) {
     super(message);
   }

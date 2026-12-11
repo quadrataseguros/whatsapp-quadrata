@@ -13,6 +13,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { formatDateTime } from "../lib/format";
 import { Avatar } from "../components/Avatar";
+import { ContactLink } from "../components/ContactLink";
 
 const box = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none";
 
@@ -231,8 +232,10 @@ export function PipelinePage() {
                     >
                       <div className="text-sm font-medium">{d.title}</div>
                       <div className="mt-2 flex items-center gap-2">
-                        <Avatar name={d.contact.displayName} url={d.contact.avatarUrl} size={22} />
-                        <span className="truncate text-xs text-slate-600">{d.contact.displayName}</span>
+                        <ContactLink contactId={d.contact.id} conversationId={d.conversationId} className="flex min-w-0 items-center gap-2">
+                          <Avatar name={d.contact.displayName} url={d.contact.avatarUrl} size={22} />
+                          <span className="truncate text-xs text-slate-600">{d.contact.displayName}</span>
+                        </ContactLink>
                       </div>
                       <div className="mt-2 flex justify-between text-xs text-slate-500">
                         <span>{d.owner?.name ?? "Sem responsável"}</span>
@@ -570,10 +573,15 @@ function DealModal({
       ) : (
         <div className="space-y-4 text-sm">
           <div className="flex items-center gap-2">
-            <Avatar name={deal.contact.displayName} url={deal.contact.avatarUrl} size={32} />
+            <ContactLink contactId={deal.contact.id} conversationId={deal.conversationId}>
+              <Avatar name={deal.contact.displayName} url={deal.contact.avatarUrl} size={32} />
+            </ContactLink>
             <div>
-              <Link to={`/contatos?id=${deal.contact.id}`} className="font-medium text-brand-700 hover:underline">
+              <ContactLink contactId={deal.contact.id} conversationId={deal.conversationId} className="font-medium text-brand-700">
                 {deal.contact.displayName}
+              </ContactLink>
+              <Link to={`/contatos?id=${deal.contact.id}`} className="ml-2 text-xs text-slate-500 hover:underline">
+                ver ficha
               </Link>
               <div className="text-xs text-slate-500">Etapa: {stageName(deal.stageId)}</div>
             </div>

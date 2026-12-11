@@ -18,6 +18,10 @@ const envSchema = z.object({
   ARENA_URL: z.url({ message: "ARENA_URL precisa ser um endereço https://" }).optional().or(z.literal("").transform(() => undefined)),
   /** Chave INTEGRACAO_KEY da Arena. */
   ARENA_INTEGRATION_KEY: z.string().optional(),
+  /** Endereço do APP QUADRATA (Caixa Mágica), ex.: https://app.quadratadigital.com.br. Vazio = a caixa de PDF fica desligada. */
+  CAIXA_MAGICA_URL: z.url({ message: "CAIXA_MAGICA_URL precisa ser um endereço https://" }).optional().or(z.literal("").transform(() => undefined)),
+  /** Mesmo valor de CAIXA_MAGICA_TOKEN do APP QUADRATA. */
+  CAIXA_MAGICA_TOKEN: z.string().optional(),
   /** Pasta do painel React já compilado. Vazio = não serve o painel. */
   WEB_DIST_DIR: z.string().optional(),
 });

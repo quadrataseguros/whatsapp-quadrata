@@ -48,7 +48,7 @@ function needsSaleForm(board: Board, deal: DealCard, stageId: string) {
   return missingSaleFields(deal.sale, !!deal.owner).length > 0 ? to : null;
 }
 
-export function PipelinePage() {
+export function PipelinePage({ reloadKey = 0 }: { reloadKey?: number }) {
   const { user } = useAuth();
   const isAdmin = user?.role === "ADMIN";
   const [params, setParams] = useSearchParams();
@@ -87,7 +87,7 @@ export function PipelinePage() {
       clearTimeout(first);
       clearInterval(t);
     };
-  }, [load, q]);
+  }, [load, q, reloadKey]);
 
   const openDeal = (id: string | null) => {
     if (!id) setPendingMove(null);
@@ -200,7 +200,7 @@ export function PipelinePage() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white p-3 md:p-4">
-        <h1 className="mr-4 hidden text-xl font-semibold md:block">Funil de vendas</h1>
+        <h2 className="mr-4 hidden text-xl font-semibold md:block">Funil de vendas</h2>
         <select value={owner} onChange={(e) => setOwner(e.target.value)} className="flex-1 rounded-md border border-slate-300 px-3 py-2 text-sm md:flex-none">
           <option value="">Todos os negócios</option>
           <option value="me">Meus negócios</option>
@@ -450,7 +450,7 @@ function NewStage({ onCreate }: { onCreate: (name: string) => Promise<void> }) {
   );
 }
 
-function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
     <div className="fixed inset-0 z-40 flex items-start justify-center bg-black/30 p-3 pt-[max(0.75rem,env(safe-area-inset-top))] md:p-8" onMouseDown={onClose}>
       <div className="max-h-full w-full max-w-lg overflow-y-auto rounded-lg bg-white shadow-xl" onMouseDown={(e) => e.stopPropagation()}>

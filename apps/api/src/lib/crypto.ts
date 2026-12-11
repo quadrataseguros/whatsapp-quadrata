@@ -25,6 +25,21 @@ export class Encryptor {
     return [VERSION, iv.toString("base64"), tag.toString("base64"), data.toString("base64")].join(":");
   }
 
+  /** Mesma criptografia para bytes (PDF): saída = iv (12) + tag (16) + conteúdo. */
+  encryptBuffer(plain: Buffer): Buffer {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", this.key, iv);
+    const data = Buffer.concat([cipher.update(plain), cipher.final()]);
+    return Buffer.concat([iv, cipher.getAuthTag(), data]);
+  }
+
+  decryptBuffer(payload: Buffer): Buffer {
+    if (payload.length < 28) throw new Error("Dado criptografado inválido");
+    const decipher = createDecipheriv("aes-256-gcm", this.key, payload.subarray(0, 12));
+    decipher.setAuthTag(payload.subarray(12, 28));
+    return Buffer.concat([decipher.update(payload.subarray(28)), decipher.final()]);
+  }
+
   decrypt(payload: string): string {
     const [version, iv, tag, data] = payload.split(":");
     if (version !== VERSION || !iv || !tag || data === undefined) throw new Error("Dado criptografado inválido");

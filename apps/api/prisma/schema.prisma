@@ -31,6 +31,7 @@ model User {
   events                Event[]
   quickReplies          QuickReply[]
   deals                 Deal[]
+  proposals             ProposalUpload[]
   reactions             MessageReaction[]
   assignedTickets       Ticket[]       @relation("ticketAssignee")
   closedTickets         Ticket[]       @relation("ticketCloser")
@@ -517,4 +518,37 @@ model ArenaOutbox {
 
   @@index([status, nextAttemptAt])
   @@map("arena_outbox")
+}
+
+// ---------------------------------------------------------------------------
+// Caixa de PDF do Dashboard: a proposta arrastada vai para a Caixa Mágica (APP QUADRATA),
+// que lê, cadastra o cliente e manda as boas-vindas; a leitura volta para conferir e lançar a venda.
+// O PDF fica criptografado aqui só até a Caixa Mágica receber; depois é apagado.
+
+model ProposalUpload {
+  id            String    @id @default(uuid())
+  userId        String?   @map("user_id")
+  fileName      String    @map("file_name")
+  /// Resumo do conteúdo: o mesmo PDF não entra duas vezes.
+  sha256        String
+  /// QUEUED, SENT, READ, DUPLICATE, FAILED, LAUNCHED ou DISCARDED.
+  status        String    @default("QUEUED")
+  /// PDF criptografado (AES-256-GCM). Nulo depois que a Caixa Mágica recebeu.
+  pdf           Bytes?
+  attempts      Int       @default(0)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  lockedUntil   DateTime? @map("locked_until")
+  lastError     String?   @map("last_error")
+  /// Leitura devolvida pela Caixa Mágica (sem CPF).
+  reading       Json?
+  readAt        DateTime? @map("read_at")
+  dealId        String?   @map("deal_id")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([status, nextAttemptAt])
+  @@index([sha256])
+  @@map("proposal_uploads")
 }

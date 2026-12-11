@@ -2,7 +2,6 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   createDealSchema,
   isSaleStage,
-  missingSaleFields,
   moveDealSchema,
   stageOrderSchema,
   stageSchema,
@@ -12,7 +11,8 @@ import {
   type StageKind,
 } from "@wq/shared";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
-import { dealInclude, toDealCard, toDealSale } from "../contacts/mappers.js";
+import { dealInclude, toDealCard } from "../contacts/mappers.js";
+import { ensureSaleComplete, saleData } from "./sale.js";
 
 const toStage = (s: { id: string; name: string; position: number; kind: StageKind | null }): PipelineStage => ({
   id: s.id,
@@ -20,29 +20,6 @@ const toStage = (s: { id: string; name: string; position: number; kind: StageKin
   position: s.position,
   kind: s.kind,
 });
-
-type SaleInput = {
-  insurer?: string | null;
-  product?: string | null;
-  saleType?: string | null;
-  netPremiumCents?: number | null;
-  creditCents?: number | null;
-  commissionPct?: number | null;
-};
-
-/** Campos de venda enviados → colunas do banco (só os que vieram). */
-function saleData(input: SaleInput) {
-  return {
-    ...(input.insurer !== undefined ? { insurer: input.insurer } : {}),
-    ...(input.product !== undefined ? { product: input.product } : {}),
-    ...(input.saleType !== undefined ? { saleType: input.saleType } : {}),
-    ...(input.netPremiumCents !== undefined ? { netPremiumCents: input.netPremiumCents } : {}),
-    ...(input.creditCents !== undefined ? { creditCents: input.creditCents } : {}),
-    ...(input.commissionPct !== undefined
-      ? { commissionBp: input.commissionPct == null ? null : Math.round(input.commissionPct * 100) }
-      : {}),
-  };
-}
 
 /** Funil de vendas: etapas (admin) e negócios (todos), com histórico. */
 export async function pipelineRoutes(app: FastifyInstance) {
@@ -74,15 +51,6 @@ export async function pipelineRoutes(app: FastifyInstance) {
   async function card(id: string) {
     const states = await app.arena.states([id]);
     return toDealCard(await prisma.deal.findUniqueOrThrow({ where: { id }, include: dealInclude }), states.get(id) ?? null);
-  }
-
-  /** Etapa de venda (Proposta enviada, Apólice emitida) só com os dados que a Arena precisa. */
-  function ensureSaleComplete(
-    d: { ownerId: string | null; insurer: string | null; product: string | null; saleType: string | null; netPremiumCents: number | null; creditCents: number | null; commissionBp: number | null },
-    stageName: string,
-  ) {
-    const missing = missingSaleFields(toDealSale(d), !!d.ownerId);
-    if (missing.length > 0) throw badRequest(`Para ficar em "${stageName}", preencha: ${missing.join(", ")}`);
   }
 
   async function ensureOwner(ownerId: string | null | undefined) {

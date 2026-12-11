@@ -259,6 +259,21 @@ O cartão do funil vira a venda: ao entrar em **Proposta enviada**, a venda apar
 - **Fica para a etapa 3:** selo "emitida" na Arena e prêmio em dinheiro só com apólice emitida.
 - **Testar:** `npm test` (arquivo `apps/api/test/arena.test.ts`, com uma Arena falsa). Para ver ponta a ponta, rode a Arena no computador com `INTEGRACAO_KEY=teste` e este sistema com `ARENA_URL` apontando para ela (ex.: `http://localhost:3100`) e `ARENA_INTEGRATION_KEY=teste`, ligue o interruptor e mova um cartão.
 
+### Dashboard e caixa de PDF (central de vendas, etapa 2)
+
+O menu **Funil** virou **Dashboard** (`/dashboard`; `/funil` redireciona). No alto fica a **caixa de PDF**; embaixo, o funil de vendas.
+
+- **Arrastar o PDF da proposta** (ou tocar para escolher; vários de uma vez) manda o arquivo para a **Caixa Mágica** do APP QUADRATA, que lê com IA, cadastra o cliente e manda as boas-vindas pelo WhatsApp Equipe, conforme o modo que ela já tem (revisão ou automático, WhatsApp em teste ou ativo).
+- **Fila segura:** o PDF fica criptografado no banco (AES-256-GCM) só até a Caixa Mágica receber; depois é apagado. Fora do ar, tenta de novo (30 s, 1 min, 2 min… até 30 min, 12 tentativas). Chave recusada ou PDF recusado param na hora, com o motivo na lista. O mesmo PDF (sha256) não entra duas vezes; se a Caixa Mágica já o conhecia, a proposta aparece como "já recebido" e a venda é lançada à mão.
+- **Volta da leitura:** a Caixa Mágica avisa `POST /api/integrations/proposals/:id/reading` (mesma chave de integração das boas-vindas). Só chegam nome e telefone do segurado, seguradora, ramo, prêmio total e líquido, resultado e motivos; **CPF não sai do app**. Pedido desconhecido é aceito sem guardar.
+- **Conferir e lançar:** a lista mostra cada PDF (enviando, lendo, lida, com erro). Em "Conferir e lançar" o formulário já vem com cliente, produto, seguradora (convertida para a lista da Arena) e prêmio líquido; a vendedora informa o que o PDF não traz (novo ou renovação e o % de comissão) e lança. O cartão nasce em **Proposta enviada**, no nome de quem arrastou o PDF, com o contato achado pelo telefone (ou criado), e a venda segue para a Arena como na etapa 1. Nome e telefone lidos são apagados do banco ao lançar ou descartar.
+- **Sem leitura:** leitura com erro, demorada ou PDF repetido não travam: "Lançar à mão" pede nome, telefone e os dados da venda.
+- **Configurar:** `CAIXA_MAGICA_URL` (endereço do APP QUADRATA) e `CAIXA_MAGICA_TOKEN` (o mesmo de lá). No APP QUADRATA, `EQUIPE_URL` e `EQUIPE_TOKEN` já apontam para cá. Sem as variáveis, a caixa mostra que está desligada.
+- **Testar:** `npm test` (`apps/api/test/proposals.test.ts`, com uma Caixa Mágica falsa). Ponta a ponta: suba a Arena e o APP QUADRATA (ou uma Caixa Mágica de mentira que chame o aviso de leitura), arraste um PDF e lance a venda.
+- **Arena dentro do Dashboard:** o quadro da Arena aparece no alto (recolhível; no celular começa fechado). O servidor (`GET /api/arena/embed`, exige login) pede à Arena uma sessão de 12 h com a `ARENA_INTEGRATION_KEY` e entrega ao navegador só o endereço `…/embed#t=<token>`. Perfil: administrador vê tudo; atendente ligado a uma vendedora (Usuários) vê como ela; os demais veem só o placar. A chave nunca vai ao navegador. O CSP da API libera o endereço do `ARENA_URL` em `frame-src`.
+  - Para ligar: precisa só de `ARENA_URL` e `ARENA_INTEGRATION_KEY` (já usados no funil) e do deploy da Arena com a rota nova. Recomendado: na Arena, `EMBED_ORIGIN` = endereço deste painel, para só ele poder embutir.
+  - Testar: `cd apps/api && npx vitest run test/arena-embed.test.ts` (perfis, 401, chave não vaza, Arena fora do ar, CSP).
+
 ## Estrutura
 
 ```

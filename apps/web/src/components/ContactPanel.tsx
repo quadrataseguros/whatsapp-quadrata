@@ -370,7 +370,7 @@ export function ContactPanel({
         <ul className="space-y-1">
           {c.deals.map((d) => (
             <li key={d.id}>
-              <Link to={`/funil?negocio=${d.id}`} className="block rounded-md border border-slate-200 px-2 py-1.5 hover:bg-slate-50">
+              <Link to={`/dashboard?negocio=${d.id}`} className="block rounded-md border border-slate-200 px-2 py-1.5 hover:bg-slate-50">
                 <div className="font-medium">{d.title}</div>
                 <div className="flex justify-between text-xs text-slate-500">
                   <span>{stageName(d.stageId)}</span>

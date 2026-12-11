@@ -34,4 +34,16 @@ describe("criptografia da sessão", () => {
   it("recusa chave curta", () => {
     expect(() => new Encryptor("curta")).toThrow(/32 caracteres/);
   });
+
+  it("criptografa bytes (PDF), sem deixar o conteúdo à mostra, e detecta adulteração", () => {
+    const e = new Encryptor(key);
+    const pdf = Buffer.from("%PDF-1.4 conteúdo da proposta");
+    const enc = e.encryptBuffer(pdf);
+    expect(enc.toString("latin1")).not.toContain("%PDF-");
+    expect(e.decryptBuffer(enc).equals(pdf)).toBe(true);
+    expect(() => new Encryptor(`${key}-outra`).decryptBuffer(enc)).toThrow();
+    enc[enc.length - 1] = enc[enc.length - 1]! ^ 0xff;
+    expect(() => e.decryptBuffer(enc)).toThrow();
+    expect(() => e.decryptBuffer(Buffer.alloc(10))).toThrow();
+  });
 });

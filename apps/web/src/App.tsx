@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Route, Routes, useLocation } from "react-router";
 import { useAuth } from "./lib/auth";
 import { Layout } from "./components/Layout";
 import { LoginPage } from "./pages/LoginPage";
@@ -8,12 +8,18 @@ import { AccountPage } from "./pages/AccountPage";
 import { ConnectionsPage } from "./pages/ConnectionsPage";
 import { QuickRepliesPage } from "./pages/QuickRepliesPage";
 import { ContactsPage } from "./pages/ContactsPage";
-import { PipelinePage } from "./pages/PipelinePage";
+import { DashboardPage } from "./pages/DashboardPage";
 import { BotPage } from "./pages/BotPage";
 import { StatsPage } from "./pages/StatsPage";
 import { DigisacImportPage } from "./pages/DigisacImportPage";
 import { OpenContactPage } from "./pages/OpenContactPage";
 import { IntegrationsPage } from "./pages/IntegrationsPage";
+
+/** O funil virou o Dashboard: links e favoritos antigos (/funil?negocio=...) continuam funcionando. */
+function FunnelRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={`/dashboard${search}`} replace />;
+}
 
 export function App() {
   const { user, loading } = useAuth();
@@ -40,7 +46,8 @@ export function App() {
         <Route path="estatisticas" element={user.role === "ADMIN" ? <StatsPage /> : <Navigate to="/" replace />} />
         <Route path="importar-digisac" element={user.role === "ADMIN" ? <DigisacImportPage /> : <Navigate to="/" replace />} />
         <Route path="integracoes" element={user.role === "ADMIN" ? <IntegrationsPage /> : <Navigate to="/" replace />} />
-        <Route path="funil" element={<PipelinePage />} />
+        <Route path="dashboard" element={<DashboardPage />} />
+        <Route path="funil" element={<FunnelRedirect />} />
         <Route path="contatos" element={<ContactsPage />} />
         <Route path="respostas-rapidas" element={<QuickRepliesPage />} />
         <Route path="minha-conta" element={<AccountPage />} />

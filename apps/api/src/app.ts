@@ -29,7 +29,9 @@ import { digisacRoutes } from "./modules/digisac/routes.js";
 import { integrationRoutes } from "./modules/integrations/routes.js";
 import fastifyMultipart from "@fastify/multipart";
 import { ArenaSync, type FetchLike } from "./modules/arena/service.js";
-import { arenaRoutes } from "./modules/arena/routes.js";
+import { arenaEmbedRoutes, arenaRoutes } from "./modules/arena/routes.js";
+import { ProposalSync, type FetchLike as ProposalFetch } from "./modules/proposals/service.js";
+import { proposalRoutes } from "./modules/proposals/routes.js";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -41,6 +43,7 @@ declare module "fastify" {
     stats: StatsService;
     digisac: DigisacImportService;
     arena: ArenaSync;
+    proposals: ProposalSync;
   }
 }
 
@@ -49,6 +52,8 @@ export interface BuildOptions {
   providerFactory?: ProviderFactory;
   /** Substitui o fetch da Arena nos testes. */
   arenaFetch?: FetchLike;
+  /** Substitui o fetch da Caixa Mágica nos testes. */
+  caixaMagicaFetch?: ProposalFetch;
 }
 
 export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOptions = {}): Promise<FastifyInstance> {
@@ -95,7 +100,18 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
   );
   app.decorate("arena", arena);
   if (env.NODE_ENV !== "test") arena.start();
+  const proposals = new ProposalSync(
+    prisma,
+    new Encryptor(env.ENCRYPTION_KEY),
+    whatsappLogger,
+    { url: env.CAIXA_MAGICA_URL, token: env.CAIXA_MAGICA_TOKEN },
+    opts.caixaMagicaFetch,
+    env.NODE_ENV !== "test",
+  );
+  app.decorate("proposals", proposals);
+  if (env.NODE_ENV !== "test") proposals.start();
   app.addHook("onClose", async () => {
+    await proposals.stop();
     await arena.stop();
     await whatsapp.shutdown();
   });
@@ -110,6 +126,8 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
         mediaSrc: ["'self'", "blob:"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         connectSrc: ["'self'"],
+        // Arena embutida no Dashboard (iframe).
+        ...(env.ARENA_URL ? { frameSrc: ["'self'", new URL(env.ARENA_URL).origin] } : {}),
       },
     },
   });
@@ -136,6 +154,8 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
       await api.register(digisacRoutes);
       await api.register(integrationRoutes);
       await api.register(arenaRoutes);
+      await api.register(arenaEmbedRoutes);
+      await api.register(proposalRoutes);
     },
     { prefix: "/api" },
   );

@@ -5,8 +5,9 @@ import {
   integrationMessageSchema,
   type IntegrationKeyItem,
 } from "@wq/shared";
-import { HttpError, badRequest, notFound, unauthorized } from "../../lib/errors.js";
-import { generateKey, prefixOf, verifyKey } from "./keys.js";
+import { HttpError, badRequest, notFound } from "../../lib/errors.js";
+import { generateKey } from "./keys.js";
+import { authenticateKey } from "./key-auth.js";
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * 60_000;
@@ -86,18 +87,7 @@ export async function integrationRoutes(app: FastifyInstance) {
 
   // ------------------------------------------------------------ envio (outro sistema)
 
-  async function keyFromRequest(req: FastifyRequest) {
-    const header = req.headers.authorization ?? "";
-    const raw = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
-    const prefix = prefixOf(raw);
-    if (!prefix) throw unauthorized("Chave de integração ausente ou inválida");
-    const key = await prisma.integrationKey.findUnique({ where: { prefix } });
-    if (!key || key.revokedAt || !(await verifyKey(key.keyHash, raw))) {
-      throw unauthorized("Chave de integração ausente ou inválida");
-    }
-    await prisma.integrationKey.update({ where: { id: key.id }, data: { lastUsedAt: new Date() } });
-    return key;
-  }
+  const keyFromRequest = (req: FastifyRequest) => authenticateKey(prisma, req);
 
   async function pickConnection(from?: string) {
     if (from) {

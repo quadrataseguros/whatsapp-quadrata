@@ -14,6 +14,10 @@ const envSchema = z.object({
   ADMIN_NAME: z.string().default("Administrador"),
   /** Senha inicial da equipe cadastrada automaticamente (cada um troca em "Minha conta"). */
   TEAM_INITIAL_PASSWORD: z.string().optional(),
+  /** Endereço da Arena (painel de metas), ex.: https://arena-quadrata.onrender.com. Vazio = não envia. */
+  ARENA_URL: z.url({ message: "ARENA_URL precisa ser um endereço https://" }).optional().or(z.literal("").transform(() => undefined)),
+  /** Chave INTEGRACAO_KEY da Arena. */
+  ARENA_INTEGRATION_KEY: z.string().optional(),
   /** Pasta do painel React já compilado. Vazio = não serve o painel. */
   WEB_DIST_DIR: z.string().optional(),
 });

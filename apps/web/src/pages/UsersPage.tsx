@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ROLE_LABELS, ROLES, type PublicUser, type Role } from "@wq/shared";
+import { ARENA_SELLERS, ROLE_LABELS, ROLES, type ArenaSellerId, type PublicUser, type Role } from "@wq/shared";
 import { api, ApiRequestError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { Alert, Button, Field, Input, Select } from "../components/ui";
 
-type FormState = { name: string; email: string; password: string; role: Role };
-const emptyForm: FormState = { name: "", email: "", password: "", role: "AGENT" };
+type FormState = { name: string; email: string; password: string; role: Role; arenaSeller: ArenaSellerId | "" };
+const emptyForm: FormState = { name: "", email: "", password: "", role: "AGENT", arenaSeller: "" };
+const sellerLabel = (id: ArenaSellerId | null) => ARENA_SELLERS.find((s) => s.id === id)?.label ?? "";
 
 export function UsersPage() {
   const { user: me } = useAuth();
@@ -80,6 +81,7 @@ export function UsersPage() {
               <th className="px-4 py-3 font-medium">Nome</th>
               <th className="px-4 py-3 font-medium">E-mail</th>
               <th className="px-4 py-3 font-medium">Perfil</th>
+              <th className="px-4 py-3 font-medium">Na Arena</th>
               <th className="px-4 py-3 font-medium">Situação</th>
               <th className="px-4 py-3" />
             </tr>
@@ -87,7 +89,7 @@ export function UsersPage() {
           <tbody>
             {loading && (
               <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-slate-500">
+                <td colSpan={6} className="px-4 py-6 text-center text-slate-500">
                   Carregando…
                 </td>
               </tr>
@@ -99,6 +101,7 @@ export function UsersPage() {
                 </td>
                 <td className="px-4 py-3">{u.email}</td>
                 <td className="px-4 py-3">{ROLE_LABELS[u.role]}</td>
+                <td className="px-4 py-3">{sellerLabel(u.arenaSeller) || <span className="text-slate-400">não ligado</span>}</td>
                 <td className="px-4 py-3">
                   <span
                     className={`rounded-full px-2 py-0.5 text-xs ${u.active ? "bg-brand-100 text-brand-800" : "bg-slate-100 text-slate-500"}`}
@@ -137,7 +140,9 @@ function UserForm({
   onSaved: () => Promise<void>;
 }) {
   const [form, setForm] = useState<FormState>(
-    user ? { name: user.name, email: user.email, password: "", role: user.role } : emptyForm,
+    user
+      ? { name: user.name, email: user.email, password: "", role: user.role, arenaSeller: user.arenaSeller ?? "" }
+      : emptyForm,
   );
   const [errors, setErrors] = useState<Record<string, string[]>>({});
   const [error, setError] = useState<string | null>(null);
@@ -152,11 +157,17 @@ function UserForm({
     setErrors({});
     try {
       if (user) {
-        const body: Partial<FormState> = { name: form.name, email: form.email, role: form.role };
+        const body: Record<string, unknown> = {
+          name: form.name,
+          email: form.email,
+          role: form.role,
+          arenaSeller: form.arenaSeller || null,
+        };
         if (form.password) body.password = form.password;
         await api(`/users/${user.id}`, { method: "PATCH", body });
       } else {
-        await api("/users", { method: "POST", body: form });
+        const { arenaSeller: _seller, ...create } = form;
+        await api("/users", { method: "POST", body: create });
       }
       await onSaved();
     } catch (err) {
@@ -204,6 +215,18 @@ function UserForm({
             ))}
           </Select>
         </Field>
+        {user && (
+          <Field label="Vendedora na Arena (vendas do funil saem neste nome)" error={errors.arenaSeller?.[0]}>
+            <Select value={form.arenaSeller} onChange={(e) => set("arenaSeller", e.target.value as ArenaSellerId | "")}>
+              <option value="">Não ligar</option>
+              {ARENA_SELLERS.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
       </div>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy}>

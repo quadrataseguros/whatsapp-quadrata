@@ -28,6 +28,8 @@ import { DigisacImportService } from "./modules/digisac/service.js";
 import { digisacRoutes } from "./modules/digisac/routes.js";
 import { integrationRoutes } from "./modules/integrations/routes.js";
 import fastifyMultipart from "@fastify/multipart";
+import { ArenaSync, type FetchLike } from "./modules/arena/service.js";
+import { arenaRoutes } from "./modules/arena/routes.js";
 
 declare module "fastify" {
   interface FastifyInstance {
@@ -38,12 +40,15 @@ declare module "fastify" {
     bot: BotService;
     stats: StatsService;
     digisac: DigisacImportService;
+    arena: ArenaSync;
   }
 }
 
 export interface BuildOptions {
   /** Substitui o Baileys nos testes. */
   providerFactory?: ProviderFactory;
+  /** Substitui o fetch da Arena nos testes. */
+  arenaFetch?: FetchLike;
 }
 
 export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOptions = {}): Promise<FastifyInstance> {
@@ -81,7 +86,17 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
   app.decorate("bot", bot);
   app.decorate("stats", new StatsService(prisma));
   app.decorate("digisac", new DigisacImportService(prisma, whatsappLogger));
+  const arena = new ArenaSync(
+    prisma,
+    whatsappLogger,
+    { url: env.ARENA_URL, key: env.ARENA_INTEGRATION_KEY },
+    opts.arenaFetch,
+    env.NODE_ENV !== "test",
+  );
+  app.decorate("arena", arena);
+  if (env.NODE_ENV !== "test") arena.start();
   app.addHook("onClose", async () => {
+    await arena.stop();
     await whatsapp.shutdown();
   });
   registerErrorHandler(app);
@@ -120,6 +135,7 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
       await api.register(statsRoutes);
       await api.register(digisacRoutes);
       await api.register(integrationRoutes);
+      await api.register(arenaRoutes);
     },
     { prefix: "/api" },
   );

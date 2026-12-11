@@ -97,7 +97,7 @@ export async function contactRoutes(app: FastifyInstance) {
         lastMessageAt: v.lastMessageAt.toISOString(),
         assignedTo: v.assignedTo,
       })),
-      deals: c.deals.map(toDealCard),
+      deals: c.deals.map((d) => toDealCard(d)),
     };
   }
 

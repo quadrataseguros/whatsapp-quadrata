@@ -1,4 +1,4 @@
-import type { PublicUser } from "@wq/shared";
+import type { ArenaSellerId, PublicUser } from "@wq/shared";
 import type { PrismaClient } from "../../lib/prisma.js";
 import { hashPassword } from "../../lib/password.js";
 
@@ -11,6 +11,7 @@ export function toPublicUser(u: UserRow): PublicUser {
     email: u.email,
     role: u.role,
     active: u.active,
+    arenaSeller: u.arenaSeller as ArenaSellerId | null,
     createdAt: u.createdAt.toISOString(),
   };
 }

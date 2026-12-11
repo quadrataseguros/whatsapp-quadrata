@@ -62,10 +62,13 @@ export async function userRoutes(app: FastifyInstance) {
         email: input.email,
         role: input.role,
         active: input.active,
+        arenaSeller: input.arenaSeller,
         ...(input.password ? { passwordHash: await hashPassword(input.password) } : {}),
         ...(revokeSessions ? { tokenVersion: { increment: 1 } } : {}),
       },
     });
+    // Ligou a pessoa a uma vendedora da Arena: reenvia as vendas dela que tinham falhado por isso.
+    if (input.arenaSeller && input.arenaSeller !== target.arenaSeller) await app.arena.retryFailed({ ownerId: user.id });
     req.log.info(
       { userId: user.id, by: req.currentUser.id, fields: Object.keys(input).filter((k) => k !== "password") },
       "usuário atualizado",

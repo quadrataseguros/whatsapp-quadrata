@@ -34,6 +34,8 @@ model User {
   reactions             MessageReaction[]
   assignedTickets       Ticket[]       @relation("ticketAssignee")
   closedTickets         Ticket[]       @relation("ticketCloser")
+  /// Nome desta pessoa na Arena (dyovanna, anaclara, alana, fabricio). Vendas do funil saem nesse nome.
+  arenaSeller  String?  @map("arena_seller")
   /// Última requisição com o painel aberto (painel "Agora").
   lastSeenAt   DateTime? @map("last_seen_at")
   createdAt    DateTime @default(now()) @map("created_at")
@@ -297,10 +299,21 @@ model ContactTag {
   @@map("contact_tags")
 }
 
+/// Papel da etapa na venda. Proposta enviada e Apólice emitida contam na Arena.
+enum StageKind {
+  LEAD
+  QUOTE
+  PROPOSAL
+  ISSUED
+  REFUSED
+}
+
 model PipelineStage {
   id        String   @id @default(uuid())
   name      String
   position  Int
+  /// Cada papel fica em uma etapa só.
+  kind      StageKind? @unique
   createdAt DateTime @default(now()) @map("created_at")
   deals     Deal[]
 
@@ -317,6 +330,18 @@ model Deal {
   valueCents Int?    @map("value_cents")
   /// Ordem do cartão dentro da coluna.
   position  Float    @default(0)
+  // Dados da venda (vão para a Arena). Listas em packages/shared.
+  insurer         String?
+  product         String?
+  /// NEW ou RENEWAL.
+  saleType        String?   @map("sale_type")
+  netPremiumCents Int?      @map("net_premium_cents")
+  /// Financiamento e consórcio: valor do crédito.
+  creditCents     Int?      @map("credit_cents")
+  /// Comissão em centésimos de ponto percentual (1550 = 15,50%).
+  commissionBp    Int?      @map("commission_bp")
+  /// Quando entrou em Proposta enviada (data da venda na Arena).
+  proposalAt      DateTime? @map("proposal_at")
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
@@ -467,4 +492,29 @@ model IntegrationRequest {
   @@unique([keyId, idempotencyKey])
   @@index([keyId, createdAt])
   @@map("integration_requests")
+}
+
+// ---------------------------------------------------------------------------
+// Arena (painel de metas): fila de envio das vendas do funil.
+// Uma linha por cartão com o estado desejado (a venda deve estar na Arena ou sair).
+// Sem chave estrangeira: o cartão pode ser excluído e a retirada ainda precisa ir.
+
+model ArenaOutbox {
+  dealId        String    @id @map("deal_id")
+  /// UPSERT (criar/atualizar) ou REMOVE (retirar).
+  action        String
+  /// PENDING, SENT ou FAILED.
+  status        String    @default("PENDING")
+  attempts      Int       @default(0)
+  /// Muda a cada novo pedido: o envio só se marca como feito se nada mudou no meio.
+  version       Int       @default(1)
+  nextAttemptAt DateTime  @default(now()) @map("next_attempt_at")
+  lockedUntil   DateTime? @map("locked_until")
+  lastError     String?   @map("last_error")
+  sentAt        DateTime? @map("sent_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  @@index([status, nextAttemptAt])
+  @@map("arena_outbox")
 }

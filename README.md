@@ -244,6 +244,21 @@ Outros sistemas da Quadrata podem enviar **avisos pontuais** por aqui, sem login
   - Mesmo `idempotencyKey` não envia de novo. Limites por chave: **10 por minuto e 200 por 24 horas** (sem disparo em massa); acima disso, 429. Sem número conectado: 503 (o sistema de origem tenta depois).
 - **Testar:** `npm test` (arquivo `apps/api/test/integrations.test.ts`).
 
+### Funil conta na Arena (central de vendas, etapa 1)
+
+O cartão do funil vira a venda: ao entrar em **Proposta enviada**, a venda aparece na Arena (painel de metas) e comemora na TV, sem ninguém digitar duas vezes.
+
+- **Etapas de venda:** cada etapa pode ter um papel (*Editar etapas*): Lead, Cotação, Proposta enviada, Apólice emitida, Recusada. A migração renomeou as etapas padrão (Novo lead → Lead, Em cotação → Cotação, Fechado → Apólice emitida, Perdido → Recusada). Cada papel fica em uma etapa só; o nome pode mudar à vontade.
+- **Dados da venda no cartão:** produto e seguradora (mesmas listas da Arena), prêmio líquido (aceita `2.134,55`), % de comissão e seguro novo ou renovação. Financiamento e consórcio vão pela Porto e pelo valor do crédito. Arrastar para Proposta enviada (ou Apólice emitida) sem esses dados abre o formulário; ao salvar, o cartão muda de etapa.
+- **Regra:** a venda fica na Arena enquanto o cartão está em Proposta enviada ou Apólice emitida. Recusada, volta para Lead/Cotação ou cartão excluído: sai da Arena. Editar valores ou responsável atualiza a mesma venda.
+- **Quem vendeu:** em *Atendentes → Editar*, ligue cada pessoa ao nome dela na Arena. A venda sai no nome do responsável pelo cartão. Ao ligar, as vendas dela que tinham falhado por isso vão de novo.
+- **Fila com reenvio:** cada mudança grava o estado desejado em `arena_outbox` (uma linha por cartão). Se a Arena estiver dormindo ou fora do ar, tenta de novo com espera crescente (30 s, 1 min, 2 min… até 1 h, 12 tentativas). Erro de dado (ex.: vendedora não ligada) para na hora e aparece no cartão e em Integrações, com **Reenviar**. A Arena identifica a venda pelo id do cartão (`wq-<id>`): repetir nunca duplica.
+- **Dados pessoais:** a Arena recebe só nome do cliente, seguradora, produto, valores, % de comissão, vendedora, data e tipo. Telefone e CPF não saem daqui.
+- **Interruptor:** em *Integrações → Arena* (só administrador), com o estado da fila. Desligado, nada é enviado, mas a fila continua registrando; ao ligar, envia o que ficou guardado.
+- **Configurar:** `ARENA_URL` (endereço da Arena) e `ARENA_INTEGRATION_KEY` (a `INTEGRACAO_KEY` do serviço `arena-quadrata` no Render). Depois, ligar o interruptor.
+- **Fica para a etapa 3:** selo "emitida" na Arena e prêmio em dinheiro só com apólice emitida.
+- **Testar:** `npm test` (arquivo `apps/api/test/arena.test.ts`, com uma Arena falsa). Para ver ponta a ponta, rode a Arena no computador com `INTEGRACAO_KEY=teste` e este sistema com `ARENA_URL` apontando para ela (ex.: `http://localhost:3100`) e `ARENA_INTEGRATION_KEY=teste`, ligue o interruptor e mova um cartão.
+
 ## Estrutura
 
 ```

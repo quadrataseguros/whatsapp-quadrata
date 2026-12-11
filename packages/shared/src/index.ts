@@ -1054,6 +1054,9 @@ export interface ArenaQueueItem {
   updatedAt: string;
 }
 
+/** Quadro da Arena embutido no Dashboard. */
+export type ArenaEmbed = { available: false } | { available: true; role: "master" | "equipe" | "monitor"; url: string };
+
 export interface ArenaStatus {
   enabled: boolean;
   /** ARENA_URL e ARENA_INTEGRATION_KEY definidas no servidor. */

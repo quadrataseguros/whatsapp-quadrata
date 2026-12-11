@@ -29,7 +29,7 @@ import { digisacRoutes } from "./modules/digisac/routes.js";
 import { integrationRoutes } from "./modules/integrations/routes.js";
 import fastifyMultipart from "@fastify/multipart";
 import { ArenaSync, type FetchLike } from "./modules/arena/service.js";
-import { arenaRoutes } from "./modules/arena/routes.js";
+import { arenaEmbedRoutes, arenaRoutes } from "./modules/arena/routes.js";
 import { ProposalSync, type FetchLike as ProposalFetch } from "./modules/proposals/service.js";
 import { proposalRoutes } from "./modules/proposals/routes.js";
 
@@ -126,6 +126,8 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
         mediaSrc: ["'self'", "blob:"],
         styleSrc: ["'self'", "'unsafe-inline'"],
         connectSrc: ["'self'"],
+        // Arena embutida no Dashboard (iframe).
+        ...(env.ARENA_URL ? { frameSrc: ["'self'", new URL(env.ARENA_URL).origin] } : {}),
       },
     },
   });
@@ -152,6 +154,7 @@ export async function buildApp(env: Env, prisma: PrismaClient, opts: BuildOption
       await api.register(digisacRoutes);
       await api.register(integrationRoutes);
       await api.register(arenaRoutes);
+      await api.register(arenaEmbedRoutes);
       await api.register(proposalRoutes);
     },
     { prefix: "/api" },

@@ -54,6 +54,11 @@ export class ArenaSync {
     return !!this.config.url && !!this.config.key;
   }
 
+  /** Endereço da Arena sem barra final e sem caminho. */
+  get baseUrl(): string | null {
+    return this.config.url ? new URL(this.config.url).origin : null;
+  }
+
   async isEnabled(): Promise<boolean> {
     const row = await this.prisma.setting.findUnique({ where: { key: SETTING_KEY } });
     return (row?.value as { enabled?: boolean } | null)?.enabled === true;
@@ -282,6 +287,29 @@ export class ArenaSync {
       percentual: deal.commissionBp != null ? deal.commissionBp / 100 : null,
       credito: credit ? (deal.creditCents ?? 0) / 100 : null,
     };
+  }
+
+  /**
+   * Pede à Arena uma sessão curta (12 h) para o painel embutido no Dashboard.
+   * A chave de integração fica no servidor: o navegador só recebe o token da sessão.
+   */
+  async embedSession(who: { role: "master" | "equipe" | "monitor"; vendedora?: string }): Promise<string> {
+    if (!this.configured) throw new Error("Arena não configurada");
+    let res: Response;
+    try {
+      res = await this.fetchImpl(`${this.config.url!.replace(/\/+$/, "")}/api/integracao/sessao`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${this.config.key}`, "content-type": "application/json" },
+        body: JSON.stringify(who),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+    } catch {
+      throw new Error("Arena fora do ar ou sem resposta");
+    }
+    if (!res.ok) throw new Error(`Arena respondeu ${res.status} ao abrir a sessão`);
+    const data = (await res.json().catch(() => ({}))) as { token?: string };
+    if (!data.token) throw new Error("Arena não devolveu a sessão");
+    return data.token;
   }
 
   private async request(url: string, method: "PUT" | "DELETE", body?: object) {

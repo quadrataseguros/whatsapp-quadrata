@@ -270,7 +270,9 @@ O menu **Funil** virou **Dashboard** (`/dashboard`; `/funil` redireciona). No al
 - **Sem leitura:** leitura com erro, demorada ou PDF repetido não travam: "Lançar à mão" pede nome, telefone e os dados da venda.
 - **Configurar:** `CAIXA_MAGICA_URL` (endereço do APP QUADRATA) e `CAIXA_MAGICA_TOKEN` (o mesmo de lá). No APP QUADRATA, `EQUIPE_URL` e `EQUIPE_TOKEN` já apontam para cá. Sem as variáveis, a caixa mostra que está desligada.
 - **Testar:** `npm test` (`apps/api/test/proposals.test.ts`, com uma Caixa Mágica falsa). Ponta a ponta: suba a Arena e o APP QUADRATA (ou uma Caixa Mágica de mentira que chame o aviso de leitura), arraste um PDF e lance a venda.
-- **Arena dentro do Dashboard:** próxima entrega.
+- **Arena dentro do Dashboard:** o quadro da Arena aparece no alto (recolhível; no celular começa fechado). O servidor (`GET /api/arena/embed`, exige login) pede à Arena uma sessão de 12 h com a `ARENA_INTEGRATION_KEY` e entrega ao navegador só o endereço `…/embed#t=<token>`. Perfil: administrador vê tudo; atendente ligado a uma vendedora (Usuários) vê como ela; os demais veem só o placar. A chave nunca vai ao navegador. O CSP da API libera o endereço do `ARENA_URL` em `frame-src`.
+  - Para ligar: precisa só de `ARENA_URL` e `ARENA_INTEGRATION_KEY` (já usados no funil) e do deploy da Arena com a rota nova. Recomendado: na Arena, `EMBED_ORIGIN` = endereço deste painel, para só ele poder embutir.
+  - Testar: `cd apps/api && npx vitest run test/arena-embed.test.ts` (perfis, 401, chave não vaza, Arena fora do ar, CSP).
 
 ## Estrutura
 

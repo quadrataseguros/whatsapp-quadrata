@@ -1,4 +1,13 @@
-import { formatPhone, type DealCard, type TagRef } from "@wq/shared";
+import {
+  formatPhone,
+  type DealArenaState,
+  type DealCard,
+  type DealSale,
+  type Insurer,
+  type ProductId,
+  type SaleType,
+  type TagRef,
+} from "@wq/shared";
 
 type ContactLike = { name: string | null; pushName: string | null; phone: string | null };
 
@@ -30,12 +39,29 @@ type DealRow = {
   stageId: string;
   position: number;
   valueCents: number | null;
+  insurer: string | null;
+  product: string | null;
+  saleType: string | null;
+  netPremiumCents: number | null;
+  creditCents: number | null;
+  commissionBp: number | null;
   updatedAt: Date;
   owner: { id: string; name: string } | null;
   contact: ContactLike & { id: string; avatarMediaId: string | null; conversations: { id: string }[] };
 };
 
-export function toDealCard(d: DealRow): DealCard {
+export function toDealSale(d: Pick<DealRow, "insurer" | "product" | "saleType" | "netPremiumCents" | "creditCents" | "commissionBp">): DealSale {
+  return {
+    insurer: d.insurer as Insurer | null,
+    product: d.product as ProductId | null,
+    saleType: d.saleType as SaleType | null,
+    netPremiumCents: d.netPremiumCents,
+    creditCents: d.creditCents,
+    commissionPct: d.commissionBp != null ? d.commissionBp / 100 : null,
+  };
+}
+
+export function toDealCard(d: DealRow, arena: DealArenaState | null = null): DealCard {
   return {
     id: d.id,
     title: d.title,
@@ -50,6 +76,8 @@ export function toDealCard(d: DealRow): DealCard {
       phone: d.contact.phone,
     },
     conversationId: d.contact.conversations[0]?.id ?? null,
+    sale: toDealSale(d),
+    arena,
     updatedAt: d.updatedAt.toISOString(),
   };
 }

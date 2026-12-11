@@ -1,21 +1,48 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
   createDealSchema,
+  isSaleStage,
+  missingSaleFields,
   moveDealSchema,
   stageOrderSchema,
   stageSchema,
   updateDealSchema,
   type DealEvent,
   type PipelineStage,
+  type StageKind,
 } from "@wq/shared";
 import { badRequest, conflict, forbidden, notFound } from "../../lib/errors.js";
-import { dealInclude, toDealCard } from "../contacts/mappers.js";
+import { dealInclude, toDealCard, toDealSale } from "../contacts/mappers.js";
 
-const toStage = (s: { id: string; name: string; position: number }): PipelineStage => ({
+const toStage = (s: { id: string; name: string; position: number; kind: StageKind | null }): PipelineStage => ({
   id: s.id,
   name: s.name,
   position: s.position,
+  kind: s.kind,
 });
+
+type SaleInput = {
+  insurer?: string | null;
+  product?: string | null;
+  saleType?: string | null;
+  netPremiumCents?: number | null;
+  creditCents?: number | null;
+  commissionPct?: number | null;
+};
+
+/** Campos de venda enviados → colunas do banco (só os que vieram). */
+function saleData(input: SaleInput) {
+  return {
+    ...(input.insurer !== undefined ? { insurer: input.insurer } : {}),
+    ...(input.product !== undefined ? { product: input.product } : {}),
+    ...(input.saleType !== undefined ? { saleType: input.saleType } : {}),
+    ...(input.netPremiumCents !== undefined ? { netPremiumCents: input.netPremiumCents } : {}),
+    ...(input.creditCents !== undefined ? { creditCents: input.creditCents } : {}),
+    ...(input.commissionPct !== undefined
+      ? { commissionBp: input.commissionPct == null ? null : Math.round(input.commissionPct * 100) }
+      : {}),
+  };
+}
 
 /** Funil de vendas: etapas (admin) e negócios (todos), com histórico. */
 export async function pipelineRoutes(app: FastifyInstance) {
@@ -45,7 +72,17 @@ export async function pipelineRoutes(app: FastifyInstance) {
   }
 
   async function card(id: string) {
-    return toDealCard(await prisma.deal.findUniqueOrThrow({ where: { id }, include: dealInclude }));
+    const states = await app.arena.states([id]);
+    return toDealCard(await prisma.deal.findUniqueOrThrow({ where: { id }, include: dealInclude }), states.get(id) ?? null);
+  }
+
+  /** Etapa de venda (Proposta enviada, Apólice emitida) só com os dados que a Arena precisa. */
+  function ensureSaleComplete(
+    d: { ownerId: string | null; insurer: string | null; product: string | null; saleType: string | null; netPremiumCents: number | null; creditCents: number | null; commissionBp: number | null },
+    stageName: string,
+  ) {
+    const missing = missingSaleFields(toDealSale(d), !!d.ownerId);
+    if (missing.length > 0) throw badRequest(`Para ficar em "${stageName}", preencha: ${missing.join(", ")}`);
   }
 
   async function ensureOwner(ownerId: string | null | undefined) {
@@ -78,7 +115,8 @@ export async function pipelineRoutes(app: FastifyInstance) {
         orderBy: [{ position: "asc" }, { createdAt: "asc" }],
       }),
     ]);
-    return { stages: stages.map(toStage), deals: deals.map(toDealCard) };
+    const states = await app.arena.states(deals.map((d) => d.id));
+    return { stages: stages.map(toStage), deals: deals.map((d) => toDealCard(d, states.get(d.id) ?? null)) };
   });
 
   // ------------------------------------------------------------ etapas
@@ -90,9 +128,12 @@ export async function pipelineRoutes(app: FastifyInstance) {
 
   app.post("/pipeline/stages", async (req, reply) => {
     requireAdmin(req);
-    const { name } = stageSchema.parse(req.body);
+    const { name, kind } = stageSchema.parse(req.body);
     const last = await prisma.pipelineStage.findFirst({ orderBy: { position: "desc" } });
-    const s = await prisma.pipelineStage.create({ data: { name, position: (last?.position ?? 0) + 1 } });
+    const s = await prisma.$transaction(async (tx) => {
+      if (kind) await tx.pipelineStage.updateMany({ where: { kind }, data: { kind: null } });
+      return tx.pipelineStage.create({ data: { name, kind: kind ?? null, position: (last?.position ?? 0) + 1 } });
+    });
     return reply.status(201).send({ stage: toStage(s) });
   });
 
@@ -109,10 +150,15 @@ export async function pipelineRoutes(app: FastifyInstance) {
 
   app.put<{ Params: { id: string } }>("/pipeline/stages/:id", async (req) => {
     requireAdmin(req);
-    const { name } = stageSchema.parse(req.body);
+    const { name, kind } = stageSchema.parse(req.body);
     const s = await prisma.pipelineStage.findUnique({ where: { id: req.params.id } });
     if (!s) throw notFound("Etapa não encontrada");
-    return { stage: toStage(await prisma.pipelineStage.update({ where: { id: s.id }, data: { name } })) };
+    // Cada papel fica em uma etapa só: passar o papel tira da etapa que o tinha.
+    const updated = await prisma.$transaction(async (tx) => {
+      if (kind) await tx.pipelineStage.updateMany({ where: { kind, NOT: { id: s.id } }, data: { kind: null } });
+      return tx.pipelineStage.update({ where: { id: s.id }, data: { name, ...(kind !== undefined ? { kind } : {}) } });
+    });
+    return { stage: toStage(updated) };
   });
 
   app.delete<{ Params: { id: string } }>("/pipeline/stages/:id", async (req) => {
@@ -140,6 +186,14 @@ export async function pipelineRoutes(app: FastifyInstance) {
     if (!stage) throw badRequest("Etapa não encontrada");
     const ownerId = input.ownerId === undefined ? req.currentUser.id : input.ownerId;
     await ensureOwner(ownerId);
+    const sale = saleData(input);
+    const inSale = isSaleStage(stage.kind);
+    if (inSale) {
+      ensureSaleComplete(
+        { ownerId, insurer: null, product: null, saleType: null, netPremiumCents: null, creditCents: null, commissionBp: null, ...sale },
+        stage.name,
+      );
+    }
     const last = await prisma.deal.findFirst({ where: { stageId: stage.id }, orderBy: { position: "desc" } });
     const d = await prisma.deal.create({
       data: {
@@ -149,9 +203,12 @@ export async function pipelineRoutes(app: FastifyInstance) {
         ownerId,
         valueCents: input.valueCents ?? null,
         position: (last?.position ?? 0) + 1024,
+        ...sale,
+        ...(inSale ? { proposalAt: new Date() } : {}),
       },
     });
     await dealEvent("DEAL_CREATED", d.id, req, { toStage: stage.name });
+    if (inSale) await app.arena.sync(d.id, stage.kind);
     return reply.status(201).send({ deal: await card(d.id) });
   });
 
@@ -164,15 +221,26 @@ export async function pipelineRoutes(app: FastifyInstance) {
     const input = updateDealSchema.parse(req.body);
     const d = await loadDeal(req.params.id);
     await ensureOwner(input.ownerId);
+    const sale = saleData(input);
+    const inSale = isSaleStage(d.stage.kind);
+    // Já está na Arena: não pode ficar sem os dados da venda.
+    if (inSale) {
+      ensureSaleComplete({ ...d, ...sale, ...(input.ownerId !== undefined ? { ownerId: input.ownerId } : {}) }, d.stage.name);
+    }
     await prisma.deal.update({
       where: { id: d.id },
       data: {
         ...(input.title !== undefined ? { title: input.title } : {}),
         ...(input.ownerId !== undefined ? { ownerId: input.ownerId } : {}),
         ...(input.valueCents !== undefined ? { valueCents: input.valueCents } : {}),
+        ...sale,
       },
     });
     await dealEvent("DEAL_UPDATED", d.id, req);
+    // Valores ou responsável mudaram: atualiza a mesma venda na Arena.
+    if (inSale && (Object.keys(sale).length > 0 || input.ownerId !== undefined || input.title !== undefined)) {
+      await app.arena.sync(d.id, d.stage.kind);
+    }
     return { deal: await card(d.id) };
   });
 
@@ -182,6 +250,9 @@ export async function pipelineRoutes(app: FastifyInstance) {
     const d = await loadDeal(req.params.id);
     const target = await prisma.pipelineStage.findUnique({ where: { id: stageId } });
     if (!target) throw badRequest("Etapa não encontrada");
+    const changing = d.stageId !== stageId;
+    const entersSale = changing && isSaleStage(target.kind) && !isSaleStage(d.stage.kind);
+    if (changing && isSaleStage(target.kind)) ensureSaleComplete(d, target.name);
 
     const column = await prisma.deal.findMany({
       where: { stageId, NOT: { id: d.id } },
@@ -194,12 +265,17 @@ export async function pipelineRoutes(app: FastifyInstance) {
       ids.map((id, i) =>
         prisma.deal.update({
           where: { id },
-          data: { position: (i + 1) * 1024, ...(id === d.id ? { stageId } : {}) },
+          data: {
+            position: (i + 1) * 1024,
+            ...(id === d.id ? { stageId, ...(entersSale ? { proposalAt: new Date() } : {}) } : {}),
+          },
         }),
       ),
     );
-    if (d.stageId !== stageId) {
+    if (changing) {
       await dealEvent("STAGE_CHANGED", d.id, req, { fromStage: d.stage.name, toStage: target.name });
+      // Entra na Arena em Proposta enviada; sai em Recusada (ou ao voltar para Lead/Cotação).
+      if (isSaleStage(target.kind) || isSaleStage(d.stage.kind)) await app.arena.sync(d.id, target.kind);
     }
     return { deal: await card(d.id) };
   });
@@ -211,6 +287,7 @@ export async function pipelineRoutes(app: FastifyInstance) {
     }
     await prisma.deal.delete({ where: { id: d.id } });
     await prisma.event.deleteMany({ where: { entity: "deal", entityId: d.id } });
+    await app.arena.sync(d.id, null, { deleted: true });
     return { ok: true };
   });
 

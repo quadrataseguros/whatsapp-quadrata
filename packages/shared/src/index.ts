@@ -1,5 +1,53 @@
 import { z } from "zod";
 
+// ---------------------------------------------------------------------------
+// Arena (painel de metas): listas iguais às do repositório metas-da-Quadrata.
+
+export const ARENA_SELLERS = [
+  { id: "dyovanna", label: "Dyovanna" },
+  { id: "anaclara", label: "Ana Clara" },
+  { id: "alana", label: "Alana" },
+  { id: "fabricio", label: "Fabricio" },
+] as const;
+export const ARENA_SELLER_IDS = ["dyovanna", "anaclara", "alana", "fabricio"] as const;
+export type ArenaSellerId = (typeof ARENA_SELLER_IDS)[number];
+
+export const INSURERS = [
+  "PORTO",
+  "AZUL",
+  "ITAÚ",
+  "ALLIANZ",
+  "TOKIO MARINE",
+  "BRADESCO",
+  "YELLUM",
+  "HDI",
+  "SUHAI",
+  "ZURICH",
+  "MITSUI",
+  "ALIRO",
+  "OUTRA",
+] as const;
+export type Insurer = (typeof INSURERS)[number];
+
+export const PRODUCT_IDS = ["auto", "resid", "vida", "empre", "outros", "financ", "consorcio"] as const;
+export type ProductId = (typeof PRODUCT_IDS)[number];
+export const PRODUCT_LABELS: Record<ProductId, string> = {
+  auto: "Automóvel",
+  resid: "Residencial",
+  vida: "Vida",
+  empre: "Empresarial",
+  outros: "Demais seguros",
+  financ: "Financiamento (Porto)",
+  consorcio: "Consórcio (Porto)",
+};
+/** Financiamento e consórcio: só Porto e contam pelo valor do crédito, não pelo prêmio. */
+export const CREDIT_PRODUCTS: readonly ProductId[] = ["financ", "consorcio"];
+export const isCreditProduct = (p: string | null | undefined) => !!p && (CREDIT_PRODUCTS as readonly string[]).includes(p);
+
+export const SALE_TYPES = ["NEW", "RENEWAL"] as const;
+export type SaleType = (typeof SALE_TYPES)[number];
+export const SALE_TYPE_LABELS: Record<SaleType, string> = { NEW: "Seguro novo", RENEWAL: "Renovação" };
+
 export const ROLES = ["ADMIN", "AGENT"] as const;
 export type Role = (typeof ROLES)[number];
 
@@ -46,6 +94,8 @@ export const updateUserSchema = z
     password: password.optional(),
     role: z.enum(ROLES).optional(),
     active: z.boolean().optional(),
+    /** Nome desta pessoa na Arena (painel de metas). Vazio = vendas dela não vão para a Arena. */
+    arenaSeller: z.enum(ARENA_SELLER_IDS, { message: "Vendedora da Arena inválida" }).nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, { message: "Nada para atualizar" });
 export type UpdateUserInput = z.input<typeof updateUserSchema>;
@@ -63,6 +113,7 @@ export interface PublicUser {
   email: string;
   role: Role;
   active: boolean;
+  arenaSeller: ArenaSellerId | null;
   createdAt: string;
 }
 
@@ -330,6 +381,28 @@ export interface ContactSummary {
   lastMessageAt: string | null;
 }
 
+/** Dados de venda do cartão (o que vai para a Arena). */
+export interface DealSale {
+  insurer: Insurer | null;
+  product: ProductId | null;
+  saleType: SaleType | null;
+  netPremiumCents: number | null;
+  /** Só financiamento e consórcio. */
+  creditCents: number | null;
+  /** Percentual de comissão (ex.: 15.5 = 15,5%). */
+  commissionPct: number | null;
+}
+
+export type ArenaSyncStatus = "PENDING" | "SENT" | "FAILED";
+
+/** Situação do cartão na Arena: UPSERT = a venda deve estar lá; REMOVE = deve sair. */
+export interface DealArenaState {
+  action: "UPSERT" | "REMOVE";
+  status: ArenaSyncStatus;
+  error: string | null;
+  updatedAt: string;
+}
+
 export interface DealCard {
   id: string;
   title: string;
@@ -339,7 +412,28 @@ export interface DealCard {
   owner: PersonRef | null;
   contact: { id: string; displayName: string; avatarUrl: string | null; phone: string | null };
   conversationId: string | null;
+  sale: DealSale;
+  arena: DealArenaState | null;
   updatedAt: string;
+}
+
+/**
+ * O que falta para o cartão entrar em "Proposta enviada" (e na Arena).
+ * Vazio = pode mover.
+ */
+export function missingSaleFields(sale: DealSale, hasOwner: boolean): string[] {
+  const missing: string[] = [];
+  if (!hasOwner) missing.push("responsável");
+  if (!sale.product) missing.push("produto");
+  if (!isCreditProduct(sale.product) && !sale.insurer) missing.push("seguradora");
+  if (!sale.saleType) missing.push("novo ou renovação");
+  if (isCreditProduct(sale.product)) {
+    if (!sale.creditCents) missing.push("valor do crédito");
+  } else {
+    if (!sale.netPremiumCents) missing.push("prêmio líquido");
+    if (!sale.commissionPct) missing.push("% de comissão");
+  }
+  return missing;
 }
 
 export interface ContactDetail extends ContactSummary {
@@ -349,14 +443,30 @@ export interface ContactDetail extends ContactSummary {
   deals: DealCard[];
 }
 
+export const STAGE_KINDS = ["LEAD", "QUOTE", "PROPOSAL", "ISSUED", "REFUSED"] as const;
+export type StageKind = (typeof STAGE_KINDS)[number];
+export const STAGE_KIND_LABELS: Record<StageKind, string> = {
+  LEAD: "Lead",
+  QUOTE: "Cotação",
+  PROPOSAL: "Proposta enviada",
+  ISSUED: "Apólice emitida",
+  REFUSED: "Recusada",
+};
+/** Etapas em que a venda conta na Arena. */
+export const SALE_STAGE_KINDS: readonly StageKind[] = ["PROPOSAL", "ISSUED"];
+export const isSaleStage = (kind: StageKind | null | undefined) => !!kind && SALE_STAGE_KINDS.includes(kind);
+
 export interface PipelineStage {
   id: string;
   name: string;
   position: number;
+  /** Papel da etapa na venda (cada papel em uma etapa só). Null = etapa livre. */
+  kind: StageKind | null;
 }
 
 export const stageSchema = z.object({
   name: z.string().trim().min(1, { message: "Informe o nome da etapa" }).max(40, { message: "Nome muito longo" }),
+  kind: z.enum(STAGE_KINDS).nullable().optional(),
 });
 
 export const stageOrderSchema = z.object({ ids: z.array(z.guid()).min(1) });
@@ -369,19 +479,59 @@ const valueCents = z
   .nullable()
   .optional();
 
+const saleFields = {
+  insurer: z.enum(INSURERS, { message: "Seguradora inválida" }).nullable().optional(),
+  product: z.enum(PRODUCT_IDS, { message: "Produto inválido" }).nullable().optional(),
+  saleType: z.enum(SALE_TYPES, { message: "Informe se é seguro novo ou renovação" }).nullable().optional(),
+  netPremiumCents: z
+    .number({ message: "Prêmio inválido" })
+    .int()
+    .min(1, { message: "Prêmio precisa ser maior que zero" })
+    .max(20_000_000_00, { message: "Prêmio muito alto" })
+    .nullable()
+    .optional(),
+  creditCents: z
+    .number({ message: "Crédito inválido" })
+    .int()
+    .min(1, { message: "Crédito precisa ser maior que zero" })
+    .max(20_000_000_00, { message: "Crédito muito alto" })
+    .nullable()
+    .optional(),
+  commissionPct: z
+    .number({ message: "Comissão inválida" })
+    .gt(0, { message: "A comissão precisa ser maior que 0%" })
+    .max(100, { message: "A comissão vai até 100%" })
+    .nullable()
+    .optional(),
+};
+
 export const createDealSchema = z.object({
   title: z.string().trim().min(2, { message: "Dê um título ao negócio" }).max(120, { message: "Título muito longo" }),
   contactId: z.guid({ message: "Contato inválido" }),
   stageId: z.guid().optional(),
   ownerId: z.guid().nullable().optional(),
   valueCents,
+  ...saleFields,
 });
 
 export const updateDealSchema = z.object({
   title: z.string().trim().min(2, { message: "Dê um título ao negócio" }).max(120).optional(),
   ownerId: z.guid().nullable().optional(),
   valueCents,
+  ...saleFields,
 });
+
+/** "15", "15,5" ou "15.5" → 15.5. Inválido = null. */
+export function parsePercent(input: string): number | null {
+  const t = input.replace(/[^\d.,]/g, "").replace(",", ".");
+  if (!t) return null;
+  const n = Number(t);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+}
+
+export function formatPercent(n: number | null | undefined): string {
+  return n == null ? "" : `${n.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+}
 
 export const moveDealSchema = z.object({
   stageId: z.guid(),
@@ -887,3 +1037,30 @@ export const integrationMessageSchema = z.object({
   from: z.string().regex(/^\d{10,15}$/, { message: "Número de origem inválido" }).optional(),
 });
 export type IntegrationMessageInput = z.input<typeof integrationMessageSchema>;
+
+// ---------------------------------------------------------------------------
+// Integração com a Arena (vendas do funil)
+
+export const arenaSettingsSchema = z.object({ enabled: z.boolean() });
+
+export interface ArenaQueueItem {
+  dealId: string;
+  /** Título do cartão (null se o cartão já foi excluído). */
+  dealTitle: string | null;
+  action: "UPSERT" | "REMOVE";
+  status: ArenaSyncStatus;
+  attempts: number;
+  error: string | null;
+  updatedAt: string;
+}
+
+export interface ArenaStatus {
+  enabled: boolean;
+  /** ARENA_URL e ARENA_INTEGRATION_KEY definidas no servidor. */
+  configured: boolean;
+  /** Endereço da Arena (sem caminho), para conferência. */
+  host: string | null;
+  counts: { pending: number; sent: number; failed: number };
+  /** Pendentes e com erro, mais recentes primeiro. */
+  items: ArenaQueueItem[];
+}

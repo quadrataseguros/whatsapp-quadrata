@@ -40,6 +40,11 @@ services:
       # Senha inicial da equipe (cria os atendentes que ainda não existem). Opcional.
       - key: TEAM_INITIAL_PASSWORD
         sync: false
+      # Arena (painel de metas): endereço e a INTEGRACAO_KEY de lá. Ligar em Integrações.
+      - key: ARENA_URL
+        sync: false
+      - key: ARENA_INTEGRATION_KEY
+        sync: false
 
 databases:
   - name: whatsapp-quadrata-db

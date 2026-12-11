@@ -1,13 +1,29 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router";
 import {
+  INSURERS,
+  PRODUCT_IDS,
+  PRODUCT_LABELS,
+  SALE_TYPES,
+  SALE_TYPE_LABELS,
+  STAGE_KINDS,
+  STAGE_KIND_LABELS,
   formatMoney,
+  formatPercent,
+  isCreditProduct,
+  isSaleStage,
+  missingSaleFields,
   parseMoney,
+  parsePercent,
   type ContactSummary,
   type DealCard,
   type DealEvent,
+  type Insurer,
   type PersonRef,
   type PipelineStage,
+  type ProductId,
+  type SaleType,
+  type StageKind,
 } from "@wq/shared";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -18,6 +34,19 @@ import { ContactLink } from "../components/ContactLink";
 const box = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none";
 
 type Board = { stages: PipelineStage[]; deals: DealCard[] };
+/** Mudança de etapa esperando o preenchimento da venda. */
+type PendingMove = { stageId: string; index: number; stageName: string };
+
+/** Valor mostrado no cartão: o valor informado ou, sem ele, o prêmio líquido. */
+const cardValue = (d: DealCard) => d.valueCents ?? d.sale.netPremiumCents;
+
+/** Precisa abrir o formulário da venda antes de entrar nesta etapa? */
+function needsSaleForm(board: Board, deal: DealCard, stageId: string) {
+  const from = board.stages.find((s) => s.id === deal.stageId);
+  const to = board.stages.find((s) => s.id === stageId);
+  if (!to || from?.id === to.id || !isSaleStage(to.kind)) return null;
+  return missingSaleFields(deal.sale, !!deal.owner).length > 0 ? to : null;
+}
 
 export function PipelinePage() {
   const { user } = useAuth();
@@ -32,6 +61,7 @@ export function PipelinePage() {
   const [creating, setCreating] = useState(false);
   const dragging = useRef<string | null>(null);
   const [drop, setDrop] = useState<{ stageId: string; index: number } | null>(null);
+  const [pendingMove, setPendingMove] = useState<(PendingMove & { dealId: string }) | null>(null);
 
   const load = useCallback(async () => {
     if (dragging.current) return;
@@ -59,7 +89,19 @@ export function PipelinePage() {
     };
   }, [load, q]);
 
-  const openDeal = (id: string | null) => setParams(id ? { negocio: id } : {});
+  const openDeal = (id: string | null) => {
+    if (!id) setPendingMove(null);
+    setParams(id ? { negocio: id } : {});
+  };
+
+  /** Entrar em Proposta enviada sem os dados da venda: abre o formulário e move ao salvar. */
+  function askSale(deal: DealCard, stageId: string, index: number) {
+    const stage = board ? needsSaleForm(board, deal, stageId) : null;
+    if (!stage) return false;
+    setPendingMove({ dealId: deal.id, stageId, index, stageName: stage.name });
+    setParams({ negocio: deal.id });
+    return true;
+  }
 
   // ---------------------------------------------------------------- arrastar
 
@@ -96,8 +138,10 @@ export function PipelinePage() {
     const from = column.findIndex((d) => d.id === id);
     const index = from >= 0 && from < target.index ? target.index - 1 : target.index;
 
-    // Atualiza a tela na hora; o servidor confirma em seguida.
     const moving = board.deals.find((d) => d.id === id)!;
+    if (askSale(moving, target.stageId, index)) return;
+
+    // Atualiza a tela na hora; o servidor confirma em seguida.
     const rest = board.deals.filter((d) => d.id !== id);
     const targetCol = rest.filter((d) => d.stageId === target.stageId);
     targetCol.splice(index, 0, { ...moving, stageId: target.stageId });
@@ -115,6 +159,7 @@ export function PipelinePage() {
   async function moveTo(id: string, stageId: string) {
     if (!board) return;
     const index = board.deals.filter((d) => d.stageId === stageId && d.id !== id).length;
+    if (askSale(board.deals.find((d) => d.id === id)!, stageId, index)) return;
     setBoard({ ...board, deals: [...board.deals.filter((d) => d.id !== id), { ...board.deals.find((d) => d.id === id)!, stageId }] });
     try {
       await api(`/deals/${id}/move`, { method: "POST", body: { stageId, index } });
@@ -188,7 +233,7 @@ export function PipelinePage() {
       <div className="flex flex-1 snap-x snap-mandatory gap-3 overflow-x-auto bg-slate-100 p-3 md:snap-none md:p-4">
         {board.stages.map((stage, i) => {
           const deals = board.deals.filter((d) => d.stageId === stage.id);
-          const total = deals.reduce((sum, d) => sum + (d.valueCents ?? 0), 0);
+          const total = deals.reduce((sum, d) => sum + (cardValue(d) ?? 0), 0);
           return (
             <div
               key={stage.id}
@@ -203,7 +248,9 @@ export function PipelinePage() {
                     canLeft={i > 0}
                     canRight={i < board.stages.length - 1}
                     onMove={(d) => moveStage(i, d)}
-                    onRename={(name) => void stageAction(() => api(`/pipeline/stages/${stage.id}`, { method: "PUT", body: { name } }))}
+                    onSave={(name, kind) =>
+                      void stageAction(() => api(`/pipeline/stages/${stage.id}`, { method: "PUT", body: { name, kind } }))
+                    }
                     onDelete={() => {
                       if (window.confirm(`Excluir a etapa "${stage.name}"?`)) {
                         void stageAction(() => api(`/pipeline/stages/${stage.id}`, { method: "DELETE" }));
@@ -230,7 +277,17 @@ export function PipelinePage() {
                       onClick={() => openDeal(d.id)}
                       className="cursor-grab rounded-md bg-white p-3 shadow-sm hover:shadow active:cursor-grabbing"
                     >
-                      <div className="text-sm font-medium">{d.title}</div>
+                      <div className="flex items-start gap-2">
+                        <div className="min-w-0 flex-1 text-sm font-medium">{d.title}</div>
+                        <ArenaBadge deal={d} />
+                      </div>
+                      {d.sale.product && (
+                        <div className="mt-1 truncate text-xs text-slate-500">
+                          {[isCreditProduct(d.sale.product) ? "PORTO" : d.sale.insurer, PRODUCT_LABELS[d.sale.product]]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
+                      )}
                       <div className="mt-2 flex items-center gap-2">
                         <ContactLink contactId={d.contact.id} conversationId={d.conversationId} className="flex min-w-0 items-center gap-2">
                           <Avatar name={d.contact.displayName} url={d.contact.avatarUrl} size={22} />
@@ -239,7 +296,7 @@ export function PipelinePage() {
                       </div>
                       <div className="mt-2 flex justify-between text-xs text-slate-500">
                         <span>{d.owner?.name ?? "Sem responsável"}</span>
-                        <span className="font-medium text-slate-700">{formatMoney(d.valueCents)}</span>
+                        <span className="font-medium text-slate-700">{formatMoney(cardValue(d))}</span>
                       </div>
                       <select
                         value=""
@@ -286,6 +343,7 @@ export function PipelinePage() {
         <DealModal
           dealId={openDealId}
           stages={board.stages}
+          pendingMove={pendingMove?.dealId === openDealId ? pendingMove : null}
           onClose={() => openDeal(null)}
           onChanged={() => void load()}
         />
@@ -303,14 +361,14 @@ function StageEditor({
   canLeft,
   canRight,
   onMove,
-  onRename,
+  onSave,
   onDelete,
 }: {
   stage: PipelineStage;
   canLeft: boolean;
   canRight: boolean;
   onMove: (dir: -1 | 1) => void;
-  onRename: (name: string) => void;
+  onSave: (name: string, kind: StageKind | null) => void;
   onDelete: () => void;
 }) {
   const [name, setName] = useState(stage.name);
@@ -321,9 +379,22 @@ function StageEditor({
         className="w-full rounded border border-slate-300 px-2 py-1 text-sm font-semibold"
         value={name}
         onChange={(e) => setName(e.target.value)}
-        onBlur={() => name.trim() && name !== stage.name && onRename(name.trim())}
+        onBlur={() => name.trim() && name !== stage.name && onSave(name.trim(), stage.kind)}
         onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
       />
+      <select
+        className="w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+        value={stage.kind ?? ""}
+        onChange={(e) => onSave(name.trim() || stage.name, (e.target.value || null) as StageKind | null)}
+        title="Papel da etapa na venda. Proposta enviada e Apólice emitida contam na Arena."
+      >
+        <option value="">Sem papel na venda</option>
+        {STAGE_KINDS.map((k) => (
+          <option key={k} value={k}>
+            Papel: {STAGE_KIND_LABELS[k]}
+          </option>
+        ))}
+      </select>
       <div className="flex gap-2 text-xs">
         <button disabled={!canLeft} onClick={() => onMove(-1)} className="disabled:opacity-30">
           ← mover
@@ -336,6 +407,30 @@ function StageEditor({
         </button>
       </div>
     </div>
+  );
+}
+
+function ArenaBadge({ deal }: { deal: DealCard }) {
+  const a = deal.arena;
+  if (!a) return null;
+  if (a.action === "REMOVE") {
+    if (a.status === "SENT") return null;
+    return (
+      <span title={a.error ?? "Saindo da Arena"} className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${a.status === "FAILED" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-800"}`}>
+        {a.status === "FAILED" ? "Erro ao tirar da Arena" : "Saindo da Arena"}
+      </span>
+    );
+  }
+  const styles = {
+    SENT: ["bg-emerald-100 text-emerald-800", "Na Arena"],
+    PENDING: ["bg-amber-100 text-amber-800", "Indo para a Arena"],
+    FAILED: ["bg-red-100 text-red-800", "Erro na Arena"],
+  } as const;
+  const [cls, label] = styles[a.status];
+  return (
+    <span title={a.error ?? label} className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${cls}`}>
+      {label}
+    </span>
   );
 }
 
@@ -489,14 +584,19 @@ function NewDealModal({
   );
 }
 
+type SaleForm = { insurer: Insurer | ""; product: ProductId | ""; saleType: SaleType | ""; premium: string; credit: string; commission: string };
+const centsText = (c: number | null) => (c != null ? (c / 100).toFixed(2).replace(".", ",") : "");
+
 function DealModal({
   dealId,
   stages,
+  pendingMove,
   onClose,
   onChanged,
 }: {
   dealId: string;
   stages: PipelineStage[];
+  pendingMove: PendingMove | null;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -505,6 +605,7 @@ function DealModal({
   const [events, setEvents] = useState<DealEvent[]>([]);
   const [team, setTeam] = useState<PersonRef[]>([]);
   const [form, setForm] = useState({ title: "", value: "", ownerId: "" });
+  const [sale, setSale] = useState<SaleForm>({ insurer: "", product: "", saleType: "", premium: "", credit: "", commission: "" });
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -522,6 +623,14 @@ function DealModal({
           value: d.valueCents != null ? (d.valueCents / 100).toFixed(2).replace(".", ",") : "",
           ownerId: d.owner?.id ?? "",
         });
+        setSale({
+          insurer: d.sale.insurer ?? "",
+          product: d.sale.product ?? "",
+          saleType: d.sale.saleType ?? "",
+          premium: centsText(d.sale.netPremiumCents),
+          credit: centsText(d.sale.creditCents),
+          commission: d.sale.commissionPct != null ? String(d.sale.commissionPct).replace(".", ",") : "",
+        });
       }
     } catch (err) {
       setError((err as Error).message);
@@ -536,6 +645,7 @@ function DealModal({
   async function save(e: FormEvent) {
     e.preventDefault();
     setError(null);
+    const credit = isCreditProduct(sale.product);
     try {
       await api(`/deals/${dealId}`, {
         method: "PATCH",
@@ -543,8 +653,18 @@ function DealModal({
           title: form.title,
           ownerId: form.ownerId || null,
           valueCents: form.value.trim() ? parseMoney(form.value) : null,
+          insurer: credit ? "PORTO" : sale.insurer || null,
+          product: sale.product || null,
+          saleType: sale.saleType || null,
+          netPremiumCents: !credit && sale.premium.trim() ? parseMoney(sale.premium) || null : null,
+          creditCents: credit && sale.credit.trim() ? parseMoney(sale.credit) || null : null,
+          commissionPct: !credit && sale.commission.trim() ? parsePercent(sale.commission) || null : null,
         },
       });
+      // Veio de um arraste para Proposta enviada: agora move.
+      if (pendingMove) {
+        await api(`/deals/${dealId}/move`, { method: "POST", body: { stageId: pendingMove.stageId, index: pendingMove.index } });
+      }
       onChanged();
       onClose();
     } catch (err) {
@@ -564,6 +684,10 @@ function DealModal({
   }
 
   const stageName = (id: string) => stages.find((s) => s.id === id)?.name ?? "";
+  const currentStage = deal ? stages.find((s) => s.id === deal.stageId) : undefined;
+  const inSale = isSaleStage(currentStage?.kind) || !!pendingMove;
+  const credit = isCreditProduct(sale.product);
+  const setS = <K extends keyof SaleForm>(k: K, v: SaleForm[K]) => setSale((f) => ({ ...f, [k]: v }));
   const canDelete = user?.role === "ADMIN" || deal?.owner?.id === user?.id;
 
   return (
@@ -595,6 +719,25 @@ function DealModal({
             )}
           </div>
 
+          {pendingMove && (
+            <div className="rounded-md bg-amber-50 p-3 text-amber-900">
+              Para mover para <b>{pendingMove.stageName}</b>, preencha os dados da venda. Ao salvar, o cartão muda de etapa
+              e a venda vai para a Arena.
+            </div>
+          )}
+          {deal.arena && deal.arena.action === "UPSERT" && (
+            <div
+              className={`rounded-md p-2 text-xs ${deal.arena.status === "FAILED" ? "bg-red-50 text-red-800" : deal.arena.status === "SENT" ? "bg-emerald-50 text-emerald-800" : "bg-amber-50 text-amber-800"}`}
+            >
+              {deal.arena.status === "SENT"
+                ? "Venda na Arena."
+                : deal.arena.status === "PENDING"
+                  ? "Venda indo para a Arena."
+                  : "A venda não entrou na Arena."}
+              {deal.arena.error && ` ${deal.arena.error}`}
+            </div>
+          )}
+
           <form onSubmit={(e) => void save(e)} className="space-y-3">
             <input className={box} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
             <div className="flex gap-3">
@@ -614,9 +757,90 @@ function DealModal({
                 ))}
               </select>
             </div>
+            <fieldset className="space-y-3 rounded-md border border-slate-200 p-3">
+              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Venda {inSale ? "(obrigatório nesta etapa)" : "(vai para a Arena em Proposta enviada)"}
+              </legend>
+              <div className="flex gap-3">
+                <select
+                  className={box}
+                  aria-label="Produto"
+                  value={sale.product}
+                  onChange={(e) => setS("product", e.target.value as ProductId | "")}
+                >
+                  <option value="">Produto</option>
+                  {PRODUCT_IDS.map((p) => (
+                    <option key={p} value={p}>
+                      {PRODUCT_LABELS[p]}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className={box}
+                  aria-label="Seguradora"
+                  value={credit ? "PORTO" : sale.insurer}
+                  disabled={credit}
+                  onChange={(e) => setS("insurer", e.target.value as Insurer | "")}
+                >
+                  <option value="">Seguradora</option>
+                  {INSURERS.map((i) => (
+                    <option key={i} value={i}>
+                      {i}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex gap-3">
+                {credit ? (
+                  <input
+                    className={box}
+                    inputMode="decimal"
+                    aria-label="Valor do crédito"
+                    placeholder="Valor do crédito (R$)"
+                    value={sale.credit}
+                    onChange={(e) => setS("credit", e.target.value)}
+                  />
+                ) : (
+                  <>
+                    <input
+                      className={box}
+                      inputMode="decimal"
+                      aria-label="Prêmio líquido"
+                      placeholder="Prêmio líquido (ex.: 2.134,55)"
+                      value={sale.premium}
+                      onChange={(e) => setS("premium", e.target.value)}
+                    />
+                    <input
+                      className={`${box} max-w-32`}
+                      inputMode="decimal"
+                      aria-label="Percentual de comissão"
+                      placeholder="% comissão"
+                      value={sale.commission}
+                      onChange={(e) => setS("commission", e.target.value)}
+                    />
+                  </>
+                )}
+              </div>
+              <div className="flex gap-4">
+                {SALE_TYPES.map((t) => (
+                  <label key={t} className="flex items-center gap-1.5">
+                    <input type="radio" name="saleType" checked={sale.saleType === t} onChange={() => setS("saleType", t)} />
+                    {SALE_TYPE_LABELS[t]}
+                  </label>
+                ))}
+              </div>
+              {!credit && sale.premium && sale.commission && parseMoney(sale.premium) && parsePercent(sale.commission) && (
+                <div className="text-xs text-slate-500">
+                  Comissão: {formatMoney(Math.round(((parseMoney(sale.premium) ?? 0) * (parsePercent(sale.commission) ?? 0)) / 100))} (
+                  {formatPercent(parsePercent(sale.commission))})
+                </div>
+              )}
+            </fieldset>
             {error && <div className="text-red-700">{error}</div>}
             <div className="flex items-center gap-3">
-              <button className="rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">Salvar</button>
+              <button className="rounded-md bg-brand-600 px-4 py-2 font-medium text-white hover:bg-brand-700">
+                {pendingMove ? `Salvar e mover para ${pendingMove.stageName}` : "Salvar"}
+              </button>
               {canDelete && (
                 <button type="button" onClick={() => void remove()} className="ml-auto text-red-700 hover:underline">
                   Excluir negócio
